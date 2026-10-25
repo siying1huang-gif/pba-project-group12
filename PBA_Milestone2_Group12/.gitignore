@@ -1,0 +1,9 @@
+# Source data files are retained locally, not pushed to GitHub.
+data/raw/
+Most-Recent-Cohorts-Institution*.csv
+Most-Recent-Cohorts-Institution*.zip
+*.RData
+*.Rhistory
+.Rproj.user/
+.quarto/
+*_files/

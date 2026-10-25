@@ -1,0 +1,288 @@
+---
+title: "Milestone 2 — Data and Research Proposal"
+subtitle: "Do College Earnings Rankings Shift Differently for Institutions Serving More Low-Income Students?"
+author:
+  - "Najma Previa Jati"
+  - "Daffa"
+  - "Anh"
+  - "Jasmine"
+date: "2026-10-25"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    code-fold: true
+    code-summary: "Show reproducible R code"
+    embed-resources: true
+execute:
+  echo: true
+  warning: false
+  message: false
+  error: false
+editor: visual
+---
+
+## 1. Research question and motivation
+
+**Research question.** How do the direction and magnitude of changes between raw and model-adjusted institutional earnings rankings differ across colleges with low, medium, and high shares of Pell Grant recipients?
+
+This is a **descriptive, model-based sensitivity study**, not a causal estimate of institutional quality. Earnings-based college comparisons may reflect differences in student preparation, institutional sector, and degree-field composition. We therefore ask whether changing the basis of comparison affects colleges serving different socioeconomic populations differently.
+
+## 2. Related research and proposed contribution
+
+Dale and Krueger (2002) show why selection into colleges complicates claims about the earnings payoff of institutional characteristics. Rothwell (2015) used College Scorecard data to develop adjusted comparisons of colleges. Mabel, Libassi, and Hurwitz (2020) find that observable factors explain much of the variation in institution-level median earnings and that earnings-based rankings are sensitive to adjustment, particularly for field-of-study mix.
+
+**What this project adds.** Rather than re-demonstrating that adjusted rankings differ from raw ones, we focus on whether the **direction** (upward versus downward) and **magnitude** of ranking shifts vary by institutional Pell Grant share. We also check whether such comparisons depend on the original earnings-rank band, on the sample with reported SAT data, and on the adjustment model. The aim is to characterize sensitivity of comparisons—not to produce an authoritative “best colleges” ranking.
+
+## 3. Data description and key variables
+
+- **Source:** U.S. Department of Education, *College Scorecard*, `Most-Recent-Cohorts-Institution_06102026.csv` (June 2026 institution-level release). [Official data](https://collegescorecard.ed.gov/data/) and [technical documentation](https://collegescorecard.ed.gov/data/data-documentation/).
+- **Collection:** Administrative data assembled from institutional reporting to IPEDS, federal student-aid information, and earnings information derived from federal tax records. These are **not responses to a new survey administered by our team**.
+- **Unit:** One U.S. postsecondary institution per row.
+- **Period:** The file was released **June 10, 2026**, not a single-year cohort. Price, aid, completion, admissions, award shares, and 10-year earnings reflect **different student cohorts and reporting years**. Exact variable-specific periods require release-matched cohort documentation; the release date should not be reported as the earnings measurement year.
+- **Sample:** The full file has 6,273 institutions. Of 1,947 predominantly bachelor's-degree-granting schools (`PREDDEG == 3`), 1,803 are public or private nonprofit (`CONTROL` 1 or 2). We exclude 144 for-profits from the primary comparisons because they form a smaller sector with different aid and earnings patterns, while explicitly noting that this limits coverage of institutions serving many Pell recipients. The principal complete-case sample has 1,660 institutions with earnings and Pell-share measures; 987 have SAT and completion measures as well. These counts are independently recomputed in the R appendix below.
+
+| Variable name | Meaning and role | Unit |
+|:--|:--|:--|
+| `MD_EARN_WNE_P10` | Median earnings 10 years after entry; basis of raw earnings ranks and dependent variable in adjustment regressions | USD/year |
+| `PCTPELL` | Proportion of undergraduates receiving Pell Grants; used to define socioeconomic-composition terciles | Proportion (0–1) |
+| `CONTROL` | Institutional **sector** (public, private nonprofit, private for-profit); used in eligibility and adjustment | Category |
+| `PREDDEG` | Predominant degree granted; used to select bachelor's-granting institutions | Category |
+| `PCIP52`, `PCIP51`, `PCIP42`, `PCIP26`, `PCIP13`, `PCIP50` | Proportion of awards in business, health professions, psychology, biological sciences, education, and visual/performing arts; **field-of-study mix** | Proportion (0–1) |
+| `SAT_AVG` | Mean SAT score; an incomplete proxy for incoming academic preparation, used in a restricted-sample sensitivity analysis | SAT points |
+| `ADM_RATE` | Admissions rate; optional selectivity proxy | Proportion (0–1) |
+| `C150_4` | Completion rate for first-time, full-time students within 150% of normal time; exploratory sensitivity variable | Proportion (0–1) |
+| `NPT4_PUB`, `NPT4_PRIV` | Average annual net price in the corresponding sector; optional extension (public measure uses in-state students) | USD/year |
+| **Derived rank shift** | Adjusted minus raw percentile rank (**signed**); absolute value measures size of shift | Percentile points |
+
+**Key measures.** The explanatory/grouping measure is Pell Grant share (`PCTPELL`) categorized into terciles. The primary outcomes are the **signed** and **absolute** change in percentile ranking after adjustment. Median earnings (`MD_EARN_WNE_P10`) are used to construct rankings and estimate descriptive regression adjustments; they are not individual graduates' salaries.
+
+The six `PCIP` predictors were selected **without looking at earnings or ranking results**: they are the six categories with the highest unweighted mean award shares across the 1,660-institution earnings/Pell sample. The R verification below checks that selection rule against **all 38 `PCIP` columns**. These are proxies for award mix rather than direct measures of each earnings cohort's majors.
+
+## 4. Proposed methods
+
+1. **Descriptive checks.** Inspect missingness, outcome distributions, Pell shares, and differences between schools with and without SAT reporting. Rank reported institution-level median earnings, from lowest to highest, using percentile ranks.
+2. **Primary sector-and-field model.** On the **same 1,660 institutions**, fit a descriptive regression of median earnings on institutional **sector** (`CONTROL`) and the six selected `PCIP` award shares. Rank the residuals (observed earnings minus model-predicted earnings) and compare these with raw earnings rankings.
+3. **Main comparison.** Compute **signed** and **absolute** percentile-rank changes. Compare the median changes, their distributions, Spearman rank correlation, and fractions changing by at least 10 percentile points across low-, medium-, and high-Pell terciles. Plot shifts against raw rank and compare colleges **within similar initial earnings-rank bands** to address floor and ceiling effects.
+4. **Sensitivity checks.** First refit the same sector-and-field specification in the SAT-complete subset, then add SAT as another predictor; this separates sample restriction from model adjustment. Examine an additional Pell-adjusted specification only as a **diagnostic**, because Pell and SAT are related and adjustments may mechanically generate group-linked shifts. Optionally examine `ADM_RATE`, completion, or a richer award-mix specification if data coverage permits. If feasible, bootstrap confidence intervals for differences in median rank changes, recomputing models and ranks within each bootstrap replication.
+
+Adjusted residual rankings are **statistical comparisons conditional on included covariates**, not estimates of the causal value added by any college.
+
+## 5. Hypothesis and evidence
+
+**Mechanism.** Institutions serving different shares of Pell recipients may be concentrated in different **sectors**, award-field mixes, and student-preparation profiles. Since these characteristics are also associated with observed institutional earnings, adjusting for them could change relative ranking positions differently across Pell-share groups. However, the adjustment process itself can produce structured rank shifts; we must distinguish that arithmetic from an independent substantive result.
+
+**Exploratory hypothesis.** Signed and absolute earnings-rank changes after sector-and-field adjustment will differ across Pell-share terciles; their direction is **not** prespecified.
+
+Evidence favoring this hypothesis would be differences that remain informative **within comparable initial raw-rank bands** and across reasonable model specifications. Similar changes across terciles, or patterns that vanish once baseline rank or SAT sample selection is considered, would challenge it. No substantive results are required for Milestone 2.
+
+## 6. Limitations and ethics
+
+The analysis is **noncausal**. Institutions differ in incoming preparation, student income, geography, degree mix, labor markets, and other observed or unobserved factors. Institution-level Pell share cannot describe individual low-income graduates, and aggregate comparisons are not individual earnings predictions.
+
+SAT reporting is selective: the SAT-complete sample underrepresents institutions with higher Pell shares, and SAT scores are negatively correlated with Pell share. Rank movement also has **ceiling/floor constraints**; initial rank must be considered when comparing absolute movements. A model that adjusts for variables correlated with Pell share can mechanically produce signed differences by Pell tercile. The selected `PCIP` fields are partial representations of award mix, may reflect different cohorts than the earnings data, and do not fully account for student academic programs or labor-market location.
+
+The earnings measure covers federally aided former students who are working and not enrolled at the measurement point; it is not limited to graduates or representative of every attendee. Scorecard variables reflect **different reporting years/cohorts**. The Scorecard data dictionary's featured-cohort map must not be assumed to align perfectly with the June 2026 file without confirmation. Public-school average net-price measures apply to in-state students. Excluding for-profits narrows generalizability, including to some high-Pell institutions.
+
+We will document exclusion rules and missingness, use only public institution-level data, **report aggregate patterns, and not present individual colleges as definitively better or worse**.
+
+## References
+
+Dale, S. B., & Krueger, A. B. (2002). Estimating the payoff to attending a more selective college: An application of selection on observables and unobservables. *Quarterly Journal of Economics, 117*(4), 1491–1527. https://doi.org/10.1162/003355302320935089
+
+Mabel, Z., Libassi, C. J., & Hurwitz, M. (2020). The value of using early-career earnings data in the College Scorecard to guide college choices. *Economics of Education Review, 75*, 101958. https://doi.org/10.1016/j.econedurev.2020.101958
+
+Rothwell, J. (2015). *Using earnings data to rank colleges: A value-added approach updated with College Scorecard data*. Brookings Institution. https://www.brookings.edu/articles/using-earnings-data-to-rank-colleges-a-value-added-approach-updated-with-college-scorecard-data/
+
+U.S. Department of Education. (2026). *College Scorecard: Institution-level data and technical documentation.* https://collegescorecard.ed.gov/data/
+
+---
+
+## Appendix — Reproducible R data verification
+
+This section **verifies the proposal's descriptive sample statistics, not research results**. It uses **base R** plus `knitr`, which comes with Quarto. Because the full source CSV is approximately 99 MB, keep it in a local `data/raw/` directory and **do not commit it to GitHub**. The file can be downloaded from the official College Scorecard site.
+
+```{r}
+#| label: load-scorecard
+#| results: hide
+
+# The raw College Scorecard ZIP is not committed to GitHub.
+# Put the official June 2026 ZIP in data/raw/ OR beside this .qmd.
+# The ZIP contains an internal CSV named Most-Recent-Cohorts-Institution.csv.
+# The code extracts that file into data/raw/ automatically.
+
+csv_name <- "Most-Recent-Cohorts-Institution_06102026.csv"
+zip_name <- "Most-Recent-Cohorts-Institution_06102026.zip"
+zip_entry <- "Most-Recent-Cohorts-Institution.csv"
+raw_dir <- file.path("data", "raw")
+dir.create(raw_dir, recursive = TRUE, showWarnings = FALSE)
+
+csv_candidates <- c(file.path(raw_dir, csv_name), csv_name,
+                    file.path(raw_dir, zip_entry), zip_entry)
+existing_csv <- csv_candidates[file.exists(csv_candidates)]
+
+extract_official_zip <- function(source_zip, output_csv) {
+  listing <- utils::unzip(source_zip, list = TRUE)$Name
+  if (!(zip_entry %in% listing)) {
+    stop("ZIP does not contain the June 2026 institution-level CSV: ", zip_entry)
+  }
+  temp_dir <- tempfile("scorecard_2026_")
+  dir.create(temp_dir)
+  on.exit(unlink(temp_dir, recursive = TRUE), add = TRUE)
+  utils::unzip(source_zip, files = zip_entry, exdir = temp_dir)
+  extracted_csv <- file.path(temp_dir, zip_entry)
+  if (!file.exists(extracted_csv) ||
+      !file.copy(extracted_csv, output_csv, overwrite = TRUE)) {
+    stop("Could not extract the June 2026 CSV into data/raw/.")
+  }
+  output_csv
+}
+
+if (length(existing_csv)) {
+  scorecard_file <- existing_csv[1]
+} else {
+  zip_candidates <- c(file.path(raw_dir, zip_name), zip_name)
+  existing_zip <- zip_candidates[file.exists(zip_candidates)]
+  if (length(existing_zip)) {
+    message("Using local official ZIP: ", existing_zip[1])
+    zip_source <- existing_zip[1]
+  } else {
+    download_url <- paste0(
+      "https://ed-public-download.scorecard.network/downloads/", zip_name)
+    zip_source <- file.path(raw_dir, zip_name)
+    message("June 2026 ZIP not found; downloading from official source...")
+    status <- tryCatch(
+      utils::download.file(download_url, zip_source, mode = "wb", quiet = TRUE),
+      error = function(e) e
+    )
+    if (inherits(status, "error") || !file.exists(zip_source) ||
+        file.size(zip_source) == 0) {
+      stop("Unable to download data. Place ", zip_name,
+           " in data/raw/ (or beside this .qmd), then render again.
+",
+           "Official URL: ", download_url)
+    }
+  }
+  scorecard_file <- extract_official_zip(
+    zip_source, file.path(raw_dir, csv_name))
+}
+message("Reading June 2026 Scorecard: ", normalizePath(scorecard_file))
+
+# Read only required variables plus all PCIP shares, not all 3,308 fields.
+all_columns <- names(read.csv(scorecard_file, nrows = 0,
+                              check.names = FALSE))
+pcip_columns <- grep("^PCIP[0-9]{2}$", all_columns, value = TRUE)
+required <- c("UNITID", "PREDDEG", "CONTROL", "MD_EARN_WNE_P10",
+              "PCTPELL", "SAT_AVG", "C150_4", "ADM_RATE",
+              "NPT4_PUB", "NPT4_PRIV")
+stopifnot(all(required %in% all_columns), length(pcip_columns) == 38L)
+keep <- unique(c(required, pcip_columns))
+column_classes <- ifelse(all_columns %in% keep, NA, "NULL")
+scorecard <- read.csv(
+  scorecard_file, colClasses = column_classes,
+  na.strings = c("", "NA", "PrivacySuppressed", "PS"),
+  check.names = FALSE
+)
+for (nm in intersect(c("PREDDEG", "CONTROL", "MD_EARN_WNE_P10",
+                       "PCTPELL", "SAT_AVG", "C150_4", "ADM_RATE",
+                       "NPT4_PUB", "NPT4_PRIV", pcip_columns),
+                     names(scorecard))) {
+  scorecard[[nm]] <- suppressWarnings(as.numeric(scorecard[[nm]]))
+}
+
+bachelors <- scorecard[!is.na(scorecard$PREDDEG) &
+                         scorecard$PREDDEG == 3, ]
+eligible <- bachelors[!is.na(bachelors$CONTROL) &
+                        bachelors$CONTROL %in% c(1, 2), ]
+main_sample <- eligible[
+  !is.na(eligible$MD_EARN_WNE_P10) &
+  !is.na(eligible$PCTPELL), ]
+sat_sample <- main_sample[
+  !is.na(main_sample$SAT_AVG) & !is.na(main_sample$C150_4), ]
+```
+
+### A. Sample counts
+
+```{r}
+#| label: verify-sample-counts
+count_check <- data.frame(
+  Metric = c("All institutions",
+             "Predominantly bachelor's-granting (PREDDEG = 3)",
+             "Public/private nonprofit bachelor's-granting",
+             "For-profit bachelor's-granting excluded",
+             "Primary earnings + Pell sample",
+             "SAT + completion subset"),
+  Expected = c(6273L, 1947L, 1803L, 144L, 1660L, 987L),
+  Actual = c(nrow(scorecard), nrow(bachelors), nrow(eligible),
+             sum(bachelors$CONTROL == 3, na.rm = TRUE),
+             nrow(main_sample), nrow(sat_sample))
+)
+count_check$Matches <- count_check$Actual == count_check$Expected
+knitr::kable(count_check, caption = "Counts reproduced from the CSV")
+if (!all(count_check$Matches)) {
+  warning("One or more counts differ from the June 2026 source; check the CSV version.")
+}
+```
+
+### B. SAT–Pell correlation and high-Pell sample coverage
+
+```{r}
+#| label: verify-sat-pell
+high_pell_main <- mean(main_sample$PCTPELL > 0.50)
+high_pell_sat <- mean(sat_sample$PCTPELL > 0.50)
+r_sat_pell <- cor(sat_sample$SAT_AVG, sat_sample$PCTPELL,
+                  use = "complete.obs", method = "pearson")
+
+coverage_check <- data.frame(
+  Metric = c("SAT–Pell Pearson correlation (SAT sample)",
+             "High-Pell (>50%) share, primary sample",
+             "High-Pell (>50%) share, SAT sample",
+             "Number of high-Pell institutions, primary sample",
+             "Number of high-Pell institutions, SAT sample"),
+  Actual = c(round(r_sat_pell, 4),
+             round(100 * high_pell_main, 2),
+             round(100 * high_pell_sat, 2),
+             sum(main_sample$PCTPELL > 0.5),
+             sum(sat_sample$PCTPELL > 0.5)),
+  Unit = c("Pearson r", "% of institutions", "% of institutions",
+           "institutions", "institutions")
+)
+knitr::kable(coverage_check, caption = "Correlation and sample coverage")
+
+# Validation tolerances: correlation approx -0.66; shares approx 16.0% and 8.1%.
+stopifnot(
+  isTRUE(all.equal(round(r_sat_pell, 2), -0.66)),
+  isTRUE(all.equal(round(100 * high_pell_main, 1), 16.0)),
+  isTRUE(all.equal(round(100 * high_pell_sat, 1), 8.1))
+)
+```
+
+### C. Confirm the six PCIP fields using *all* available categories
+
+```{r}
+#| label: verify-top-pcip
+#| results: asis
+mean_award_share <- sort(
+  colMeans(main_sample[, pcip_columns, drop = FALSE], na.rm = TRUE),
+  decreasing = TRUE
+)
+top_six <- names(head(mean_award_share, 6))
+expected_top_six <- c("PCIP52", "PCIP51", "PCIP42",
+                      "PCIP26", "PCIP13", "PCIP50")
+pcip_table <- data.frame(
+  Rank = seq_len(10),
+  Variable = names(head(mean_award_share, 10)),
+  Mean_share_percent = round(100 * head(mean_award_share, 10), 2)
+)
+knitr::kable(pcip_table,
+             caption = "Top ten award-field categories, ranked by unweighted mean share")
+cat("\n\n**PCIP columns checked:**", length(pcip_columns), "\n\n")
+cat("**Top-six selection matches proposal:**",
+    identical(top_six, expected_top_six), "\n\n")
+stopifnot(length(pcip_columns) == 38L,
+          identical(top_six, expected_top_six))
+```
+
+### D. Reproducibility and interpretation notes
+
+All figures in this appendix are calculated from the **June 10, 2026 CSV** and use the exact eligibility rules stated in the proposal. A later Scorecard download may produce different results; the checks intentionally alert the team when a different vintage is substituted. We make **no claims about causal effects**, and sample audits do not count as the final study's substantive findings.

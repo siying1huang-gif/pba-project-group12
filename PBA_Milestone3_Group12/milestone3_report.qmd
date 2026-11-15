@@ -1,0 +1,113 @@
+---
+title: "First Vizualisation of the Data: Pell Grant Share and College Earnings"
+subtitle: "PBA Milestone 3"
+author: "Group 12"
+date: "2026-11-15"
+format:
+  pdf:
+    documentclass: article
+    geometry:
+      - margin=0.85in
+    fontsize: 10pt
+    number-sections: false
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+library(ggplot2)
+
+# This .qmd is located inside PBA_Milestone3_Group12.
+# Quarto resolves these file paths relative to this document's folder.
+data_path <- "data/processed/milestone3_colleges.csv"
+if (!file.exists(data_path)) {
+  stop("Missing processed CSV. Run scripts/milestone3_figures.R from the repo root first.")
+}
+sample <- read.csv(data_path, stringsAsFactors = FALSE)
+sample$PCTPELL <- as.numeric(sample$PCTPELL)
+sample$MN_EARN_WNE_P10 <- as.numeric(sample$MN_EARN_WNE_P10)
+sample$SAT_AVG <- as.numeric(sample$SAT_AVG)
+
+sat_sample <- subset(sample, is.finite(SAT_AVG) & SAT_AVG > 0)
+n_earnings <- nrow(sample)
+n_sat <- nrow(sat_sample)
+r_earnings <- cor(sample$PCTPELL, sample$MN_EARN_WNE_P10)
+r_sat <- cor(sat_sample$PCTPELL, sat_sample$SAT_AVG)
+
+dir.create("figures", showWarnings = FALSE)
+
+plot_theme <- theme_minimal(base_size = 11) +
+  theme(plot.title = element_text(face = "bold", size = 13),
+        plot.subtitle = element_text(size = 10),
+        plot.caption = element_text(size = 8),
+        panel.grid.minor = element_blank())
+```
+
+**Research question:** Do changes between raw and model-adjusted college earnings rankings differ across institutions with different proportions of Pell Grant recipients?
+
+**Data and scope.** We use the uploaded June 2026 College Scorecard institution file. The figures cover public and private nonprofit institutions where bachelor's degrees are the predominant degree, with nonmissing Pell share and mean earnings. This is an exploratory description, **not** the regression or ranking analysis.
+
+## Figure 1. Pell Grant share and mean earnings
+
+```{r}
+#| label: fig-pell-earnings
+#| fig-cap: "Pell Grant share and mean earnings ten years after entry (n = `r n_earnings`)."
+#| fig-width: 7.1
+#| fig-height: 4.15
+#| fig-align: center
+figure1 <- ggplot(sample, aes(x = PCTPELL * 100, y = MN_EARN_WNE_P10)) +
+  geom_point(alpha = 0.35, color = "#477EA8", size = 1.35) +
+  geom_smooth(method = "lm", se = FALSE, color = "#B64B44", linewidth = 0.85) +
+  scale_x_continuous(limits = c(0, 100), breaks = seq(0, 100, 20)) +
+  scale_y_continuous(labels = scales::label_dollar()) +
+  labs(title = "Pell Grant share vs. mean earnings",
+       subtitle = "Public and private nonprofit bachelor's institutions",
+       x = "Students receiving Pell Grants (%)",
+       y = "Mean earnings 10 years after entry (USD)",
+       caption = paste0("Source: College Scorecard (2026 file) | n = ", n_earnings)) +
+  plot_theme
+
+print(figure1)
+ggsave("figures/figure1_pell_vs_earnings.png", figure1,
+       width = 8.3, height = 5.2, dpi = 300)
+```
+
+**What stands out.** Pell Grant share and reported mean earnings show a negative association (Pearson's *r* = `r sprintf("%.3f", r_earnings)`). Institutions serving larger shares of Pell recipients generally have lower mean earnings, though earnings vary substantially among institutions with similar Pell shares. Some relatively low-Pell institutions have especially high earnings.
+
+**Why it matters.** Raw earnings rankings may partly reflect differences in the populations and characteristics of colleges, not only differences in reported earnings performance. Our later analysis will compare raw earnings ranks with ranks based on earnings **relative to model predictions**, then describe whether the rank shifts differ across Pell-share groups. We will not interpret residual-based ranks as causal college value added.
+
+\newpage
+
+## Figure 2. Pell Grant share and average SAT scores
+
+```{r}
+#| label: fig-pell-sat
+#| fig-cap: "Pell Grant share and reported average SAT score among institutions with SAT data (n = `r n_sat`)."
+#| fig-width: 7.1
+#| fig-height: 4.15
+#| fig-align: center
+figure2 <- ggplot(sat_sample, aes(x = PCTPELL * 100, y = SAT_AVG)) +
+  geom_point(alpha = 0.35, color = "#477EA8", size = 1.35) +
+  geom_smooth(method = "lm", se = FALSE, color = "#B64B44", linewidth = 0.85) +
+  scale_x_continuous(limits = c(0, 100), breaks = seq(0, 100, 20)) +
+  labs(title = "Pell Grant share vs. average SAT score",
+       subtitle = "Institutions with available SAT data",
+       x = "Students receiving Pell Grants (%)",
+       y = "Average SAT score",
+       caption = paste0("Source: College Scorecard (2026 file) | n = ", n_sat)) +
+  plot_theme
+
+print(figure2)
+ggsave("figures/figure2_pell_vs_sat.png", figure2,
+       width = 8.3, height = 5.2, dpi = 300)
+```
+
+**What stands out.** Pell Grant share and average SAT score are negatively associated (Pearson's *r* = `r sprintf("%.3f", r_sat)`). Institutions with higher Pell shares generally report lower SAT averages, although SAT scores differ among institutions with similar Pell shares.
+
+**Why it matters.** Pell share is associated with academic selectivity, a characteristic that may also be related to earnings. In our later ranking-sensitivity analysis, we plan to assess whether adding selectivity measures changes institutional ranking movements across Pell-share groups. The SAT figure uses fewer institutions (`r n_sat` versus `r n_earnings`) because SAT is unavailable for some institutions; we will keep samples consistent when comparing ranking specifications and report the resulting sample restrictions.
+
+**Interpretation note.** Both figures show descriptive associations, not causal effects. The mean-earnings field refers to earnings ten years after *entry*, and variables in the Scorecard file may refer to different underlying reporting years.

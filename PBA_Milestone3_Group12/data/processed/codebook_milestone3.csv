@@ -1,0 +1,8 @@
+variable,description,unit_or_codes,used_for,missing_data_treatment
+UNITID,Unique institution identifier,College Scorecard numeric identifier,Identify institutions and check duplicates,Retained as supplied
+INSTNM,Institution name,Text,Readable institution label,Retained as supplied
+CONTROL,Institution ownership/control,"1=public; 2=private nonprofit; 3=private for-profit",Filter to public and private nonprofit,Institutions outside 1 or 2 excluded
+PREDDEG,Predominant degree awarded,"3=bachelor's degree",Filter to bachelor's predominant institutions,Institutions with other or missing category excluded
+PCTPELL,Proportion of undergraduates receiving federal Pell Grants,0 to 1 (multiplied by 100 for figure x-axis),Main grouping/context variable,Missing or outside 0 to 1 excluded
+MN_EARN_WNE_P10,Mean earnings of former students ten years after entry,US dollars,Figure 1 outcome and future raw earnings ranking,Missing nonfinite or nonpositive values excluded
+SAT_AVG,Average SAT score at an institution,Reported SAT scale,Figure 2 selectivity context and possible later adjustment covariate,Missing allowed in Figure 1 and excluded from Figure 2

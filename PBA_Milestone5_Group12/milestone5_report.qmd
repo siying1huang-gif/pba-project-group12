@@ -1,0 +1,61 @@
+---
+title: "Do changes between raw and model-adjusted college earnings rankings differ across institutions with different proportions of Pell Grant recipients?"
+subtitle: "PBA Milestone 5"
+author: "Group 12"
+date: "2026-12-20"
+format:
+  pdf:
+    documentclass: article
+    geometry:
+      - margin=0.85in
+    fontsize: 10pt
+    number-sections: false
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+## Research question and motivation
+**Research question.** How do the direction and magnitude of changes from raw to adjusted earnings rankings differ across U.S. colleges with low, medium, and high shares of Pell Grant recipients after accounting for institutional sector and field-of-study composition?
+
+**Motivation.** Reported median earnings offer a straightforward way to compare colleges, but they reflect differences in who enrolls and what students study. Prior research raise a question about how earnings rankings are interpreted. If colleges serving different student populations also differ in their institutional sector and mix of academic fields, adjusting for these characteristics may shift some colleges’ rankings more than others. We look forward to clarify how sensitive comparisons across Pell groups are to the way earnings rankings are constructed.
+
+## Literature review 
+Prior research suggests that differences in reported earnings across institutions partly reflect differences in who enrolls and what students study. Dale and Krueger (2002) found that the positive association between college selectivity and students’ subsequent earnings became statistically insignificant after accounting for selection bias arising from students’ pre-existing characteristics. However, students from lower-income families appeared to receive greater economic returns from attending more selective colleges, suggesting that the benefits of college selectivity may vary by socioeconomic background. Mabel et al. (2020) found that institutional selectivity, student demographic and socioeconomic characteristics, and major composition collectively explained 72–77% of the variation in median earnings across U.S. four-year colleges, with the proportion of Pell Grant recipients being one of the strongest individual predictors. After adjusting for observable selection factors, 73% of institutions experienced ranking changes of at least 10 percentile points, suggesting that unadjusted earnings rankings may provide misleading assessments of institutional quality.
+
+Socioeconomic composition is also relevant to how earnings rankings are interpreted. Chetty et al. (2020) found substantial income segregation across U.S. colleges, with students from higher-income families disproportionately attending institutions associated with better earnings outcomes. Moreover, differences in adult earnings between students from low- and high-income families were considerably smaller within colleges than across colleges, highlighting the importance of accounting for students’ socioeconomic backgrounds when comparing institutional earnings outcomes. In this study, we use each institution’s share of undergraduates receiving a Federal Pell Grant as a proxy for the socioeconomic composition of its student body. Pell Grants are primarily awarded on the basis of financial need, which makes the share informative about the population an institution serves. However, Delisle (2017) found that this measure fails to capture a substantial proportion of low-income students while including some middle-income students. Moreover, differences in financial aid application rates and changes in eligibility criteria may undermine its reliability in cross-institutional comparisons. Therefore, the Pell Grant share should be interpreted as an imperfect proxy for students' socioeconomic backgrounds rather than a direct measure of low-income student enrollment.
+
+Rothwell (2015) argued that conventional earnings-based college rankings may systematically overrate institutions serving economically advantaged students and underrate those serving disadvantaged students because alumni earnings are strongly associated with pre-existing student characteristics. Using College Scorecard data, the study compared observed earnings with predicted earnings based on student and institutional characteristics, demonstrating the importance of accounting for background differences when evaluating colleges’ relative economic performance.
+
+Building on prior research showing that college earnings rankings are sensitive to statistical adjustment (Rothwell, 2015; Mabel et al., 2020), this study examines whether the direction and magnitude of ranking shifts vary systematically across institutions with low, medium, and high shares of Pell Grant recipients. We compare observed earnings rankings with rankings based on earnings relative to those predicted by institutional sector and field-of-study composition. Because a college’s starting position constrains how far it can move up or down, we also compare institutions within similar initial rank bands. To assess the sensitivity of these patterns, we first refit the main model among institutions that report SAT scores and then add average SAT scores within the same subset. These comparisons allow us to distinguish changes associated with restricting the sample from those associated with adding SAT scores to the model. In a separate diagnostic analysis, we add Pell Grant share to the model to examine how ranking shifts across the three groups change when Pell Grant share is also used to predict earnings.
+
+## Methodology 
+**Data and sample.** We use institution-level data from the June 10, 2026 release of the U.S. Department of Education’s College Scorecard. Each observation represents one institution. We restrict the analysis to U.S. public and private nonprofit institutions (`CONTROL == 1 or 2`) that predominantly award bachelor’s degrees (`PREDDEG == 3`). Of the 1,803 institutions that meet these criteria, 1,660 have data on both median earnings and Pell Grant receipt share and form the primary analytic sample. The June 2026 release combines measures from different reporting years and student cohorts.
+
+**Measures.** The earnings measure is each institution’s reported median annual earnings ten years after entry (`MD_EARN_WNE_P10`). It covers students who received federal financial aid and were working and no longer enrolled at the time of measurement. Pell Grant receipt share (`PCTPELL`) is the proportion of undergraduates at an institution who received a Federal Pell Grant. We divide institutions into low, medium, and high Pell groups using terciles of this measure in the primary sample.
+
+The primary adjustment model includes institutional sector and six field-of-study award shares (`PCIP`): business, health professions, psychology, biological sciences, education, and visual and performing arts. We select these fields based on the six highest unweighted mean award shares across institutions in the primary sample, without using earnings or ranking results. The award shares represent each institution’s degree-field composition and may differ from the major distribution of the students in the earnings cohort.
+
+**Ranking and analysis.**
+We first assign each institution a raw percentile rank based on its reported median earnings, with higher percentiles indicating higher earnings. We then fit a descriptive regression predicting median earnings from institutional sector and the six award shares. For each institution, we calculate the residual by subtracting predicted earnings from observed earnings. We rank these residuals within the same sample to obtain the adjusted percentile ranks. Higher adjusted ranks indicate that observed earnings exceed model predictions by a larger amount relative to other institutions in the sample.
+
+We calculate the signed rank change as the adjusted percentile rank minus the raw percentile rank. Positive values indicate upward movement, and negative values indicate downward movement. We also calculate the absolute rank change to measure the magnitude of movement regardless of direction. Across the three Pell groups, we compare the distributions and medians of signed and absolute changes, the proportion of institutions moving by at least 10 percentile points, and the Spearman correlation between raw and adjusted ranks. We also compare institutions within similar starting rank bands because schools near the top have less room to move up, and schools near the bottom have less room to move down.
+
+**Sensitivity analyses.**
+To assess sensitivity to both sample composition and the inclusion of academic preparation, we first refit the primary model on the subset of institutions with reported SAT scores and then add the institution’s average SAT score (`SAT_AVG`) to the model on that same subset. Keeping the subset fixed across these two specifications allows us to distinguish changes associated with restricting the sample from changes associated with adding SAT scores. In a separate specification, we add Pell Grant receipt share as another predictor to assess how the results change when this measure is included in the earnings benchmark. In the primary analysis, Pell Grant receipt share serves as the grouping variable.
+
+The analysis is descriptive. Each adjusted rank reflects how an institution’s earnings compare with the benchmark defined by the included variables. Unmeasured factors, such as local labor market conditions and differences in student preparation, may also contribute to the observed ranking changes.
+
+## References 
+Dale, S. B., & Krueger, A. B. (2002). Estimating the payoff to attending a more selective college: An application of selection on observables and unobservables. *Quarterly Journal of Economics*, 117(4), 1491–1527. https://doi.org/10.1162/003355302320935089
+
+Mabel, Z., Libassi, C. J., & Hurwitz, M. (2020). The value of using early-career earnings data in the College Scorecard to guide college choices. *Economics of Education Review*, 75, 101958. https://doi.org/10.1016/j.econedurev.2020.101958
+
+Chetty, R., Friedman, J. N., Saez, E., Turner, N., & Yagan, D. (2020). Income segregation and intergenerational mobility across colleges in the United States. *Quarterly Journal of Economics*, 135(3), 1567–1633. https://doi.org/10.1093/qje/qjaa005
+
+Delisle, J. (2017, October 12). The Pell Grant proxy: A ubiquitous but flawed measure of low-income student enrollment. Brookings Instituion. https://www.brookings.edu/articles/the-pell-grant-proxy-a-ubiquitous-but-flawed-measure-of-low-income-student-enrollment/
+
+Rothwell, J. (2015, October 29). Using earnings data to rank colleges: A value-added approach updated with College Scorecard data. Brookings Institution. https://www.brookings.edu/articles/using-earnings-data-to-rank-colleges-a-value-added-approach-updated-with-college-scorecard-data/
+
+U.S. Department of Education. (2026). *College Scorecard: Institution-level data and technical documentation.* https://collegescorecard.ed.gov/data/

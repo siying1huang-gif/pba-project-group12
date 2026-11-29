@@ -54,8 +54,8 @@ Mabel, Z., Libassi, C. J., & Hurwitz, M. (2020). The value of using early-career
 
 Chetty, R., Friedman, J. N., Saez, E., Turner, N., & Yagan, D. (2020). Income segregation and intergenerational mobility across colleges in the United States. *Quarterly Journal of Economics*, 135(3), 1567–1633. https://doi.org/10.1093/qje/qjaa005
 
-Delisle, J. (2017, October 12). The Pell Grant proxy: A ubiquitous but flawed measure of low-income student enrollment. Brookings Instituion. https://www.brookings.edu/articles/the-pell-grant-proxy-a-ubiquitous-but-flawed-measure-of-low-income-student-enrollment/
+Delisle, J. (2017). The Pell Grant proxy: A ubiquitous but flawed measure of low-income student enrollment. Brookings Instituion. https://www.brookings.edu/articles/the-pell-grant-proxy-a-ubiquitous-but-flawed-measure-of-low-income-student-enrollment/
 
-Rothwell, J. (2015, October 29). Using earnings data to rank colleges: A value-added approach updated with College Scorecard data. Brookings Institution. https://www.brookings.edu/articles/using-earnings-data-to-rank-colleges-a-value-added-approach-updated-with-college-scorecard-data/
+Rothwell, J. (2015). Using earnings data to rank colleges: A value-added approach updated with College Scorecard data. Brookings Institution. https://www.brookings.edu/articles/using-earnings-data-to-rank-colleges-a-value-added-approach-updated-with-college-scorecard-data/
 
 U.S. Department of Education. (2026). *College Scorecard: Institution-level data and technical documentation.* https://collegescorecard.ed.gov/data/

@@ -1,0 +1,137 @@
+---
+title: "Earnings-rank shifts by Pell share and initial rank band"
+subtitle: "PBA Milestone 4"
+author: "Group 12"
+date: "2026-12-06"
+format:
+  pdf:
+    documentclass: article
+    pdf-engine: xelatex
+    geometry: margin=0.5in
+    fontsize: 9pt
+    number-sections: false
+    toc: false
+    include-in-header:
+      text: |
+        \usepackage{booktabs}
+        \usepackage{float}
+        \setlength{\tabcolsep}{4pt}
+        \renewcommand{\arraystretch}{1.05}
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+# Prefer the original College Scorecard institution-level CSV if available.
+# Set SCORECARD_CSV to an absolute path, or put the raw file in data/raw/.
+raw_paths <- unique(c(Sys.getenv("SCORECARD_CSV", unset = ""),
+  list.files("data/raw", pattern = "[.]csv$", full.names = TRUE),
+  list.files("../data/raw", pattern = "[.]csv$", full.names = TRUE)))
+raw_paths <- raw_paths[nzchar(raw_paths) & file.exists(raw_paths)]
+if (nzchar(Sys.getenv("SCORECARD_CSV"))) {
+  if (!file.exists(Sys.getenv("SCORECARD_CSV"))) stop("SCORECARD_CSV does not exist.")
+  raw_paths <- Sys.getenv("SCORECARD_CSV")
+}
+processed_paths <- c("data/processed/milestone4_colleges.csv",
+  "PBA_Milestone4_Group12/data/processed/milestone4_colleges.csv")
+fields <- c("PCIP52", "PCIP51", "PCIP42", "PCIP26", "PCIP13", "PCIP50")
+required <- c("UNITID", "PREDDEG", "PCTPELL", "MD_EARN_WNE_P10", "CONTROL", fields)
+if (length(raw_paths) > 1L) stop("Multiple raw CSV files: set SCORECARD_CSV explicitly.")
+if (length(raw_paths) == 1L) {
+  data_path <- raw_paths[1]
+  source_label <- "Original institution-level College Scorecard CSV"
+} else {
+  data_path <- processed_paths[file.exists(processed_paths)][1]
+  if (is.na(data_path)) stop("Provide the raw College Scorecard CSV via SCORECARD_CSV or data/raw/.")
+  source_label <- "Team processed College Scorecard extract"
+}
+d <- read.csv(data_path, stringsAsFactors = FALSE,
+              na.strings = c("", "NA", "NULL", "PrivacySuppressed"))
+stopifnot(all(required %in% names(d)))
+for (v in required) d[[v]] <- as.numeric(d[[v]])
+d <- d[which(d$PREDDEG == 3 & d$CONTROL %in% c(1, 2)), , drop = FALSE]
+n_eligible <- nrow(d)
+d <- d[complete.cases(d[required]), , drop = FALSE]
+stopifnot(nrow(d) > 1, !anyDuplicated(d$UNITID),
+          all(d$PCTPELL >= 0 & d$PCTPELL <= 1))
+rank_pct <- function(x) 100 * (rank(x, ties.method = "average") - 1)/(length(x)-1)
+pell_labels <- c("Low", "Middle", "High")
+band_labels <- c("0–25", ">25–50", ">50–75", ">75–100")
+model_formula <- reformulate(c("factor(CONTROL)", fields), "MD_EARN_WNE_P10")
+pipeline <- function(dat) {
+  model <- lm(model_formula, data = dat, na.action = na.fail)
+  raw <- rank_pct(dat$MD_EARN_WNE_P10)
+  adj <- rank_pct(residuals(model))
+  cuts <- quantile(dat$PCTPELL, c(1/3, 2/3), names = FALSE)
+  data.frame(raw = raw, adjusted = adj, shift = adj - raw,
+             pell = cut(dat$PCTPELL, c(-Inf, cuts, Inf), labels = pell_labels),
+             band = cut(raw, c(0,25,50,75,100), labels = band_labels,
+                        include.lowest = TRUE))
+}
+a <- pipeline(d)
+cuts <- quantile(d$PCTPELL, c(1/3, 2/3), names = FALSE)
+fmt <- function(x) sprintf("%.2f", x)
+interval <- function(x) sprintf("%.2f [%.2f, %.2f]", median(x),
+                               quantile(x,.25), quantile(x,.75))
+summary_row <- function(x, band, pell) {
+  data.frame(Band = band, Pell = pell, N = nrow(x),
+             Signed = interval(x$shift), Absolute = interval(abs(x$shift)),
+             Up = sprintf("%.1f", 100*mean(x$shift >= 10)),
+             Down = sprintf("%.1f", 100*mean(x$shift <= -10)))
+}
+main_table <- do.call(rbind, lapply(c("All ranks", band_labels), function(b) {
+  do.call(rbind, lapply(pell_labels, function(p) {
+    x <- a[a$pell == p & (b == "All ranks" | a$band == b), ]
+    summary_row(x, b, p)
+  }))
+}))
+contrast <- function(z) {
+  m <- function(p, b = NULL) median(abs(z$shift[z$pell == p &
+                           (is.null(b) | z$band %in% b)]))
+  c(m("Middle")-m("Low"), m("High")-m("Low"),
+    m("Low", band_labels[1])-m("High", band_labels[1]))
+}
+# Reproducible Park-Miller stream, also used in the independent PDF calculation.
+# Each replication refits OLS and recomputes both rankings, terciles and bands.
+B <- 1000L
+seed <- 20261206
+boot <- matrix(NA_real_, B, 3)
+for (i in seq_len(B)) {
+  idx <- integer(nrow(d))
+  for (j in seq_along(idx)) {
+    seed <- (seed * 16807) %% 2147483647
+    idx[j] <- floor(seed / 2147483647 * nrow(d)) + 1L
+  }
+  boot[i, ] <- contrast(pipeline(d[idx, , drop = FALSE]))
+}
+stopifnot(all(is.finite(boot)))
+point <- contrast(a)
+ci <- apply(boot, 2, quantile, probs = c(.025,.975), names = FALSE)
+ci_text <- function(i) sprintf("%+.2f pp (95%% CI %.2f to %.2f)",
+                                point[i], ci[1,i], ci[2,i])
+share <- function(p,b) 100*mean(a$band[a$pell == p] == b)
+med <- function(p, b = NULL) median(abs(a$shift[a$pell == p &
+                           (is.null(b) | a$band %in% b)]))
+up <- function(p) 100*mean(a$shift[a$pell == p] >= 10)
+down <- function(p) 100*mean(a$shift[a$pell == p] <= -10)
+f1 <- function(x) sprintf("%.1f", x)
+```
+
+**Method.** We use institution-level College Scorecard data (team target release: June 10, 2026) and rank institutions by median earnings ten years after entry. Adjusted ranks are percentile ranks of OLS residuals after controlling for institutional sector and six award shares (business, health, psychology, biological sciences, education, and visual/performing arts), the six fields specified in the team methodology. Positive shifts indicate upward movement. Pell share defines comparison groups, not a predictor in the primary model.
+
+```{r}
+#| results: asis
+knitr::kable(main_table, format = "latex", booktabs = TRUE, position = "H",
+  col.names = c("Raw band", "Pell", "N", "Signed shift [Q1, Q3]",
+                "Absolute shift [Q1, Q3]", "Up 10+ (%)", "Down 10+ (%)"),
+  escape = TRUE, align = c("l","l","r","r","r","r","r"),
+  caption = "Earnings-rank shifts by Pell share and initial rank band.")
+```
+
+**Notes.** Source: `r source_label`. One row of the underlying data is one public or private nonprofit institution predominantly awarding bachelor's degrees (N = `r format(nrow(d), big.mark=',')`). Pell cutoffs: `r sprintf('%.2f%% and %.2f%%',100*cuts[1],100*cuts[2])`. Shifts are median percentile-point (pp) changes; brackets show quartiles, not confidence intervals. Up/down columns report the percentage moving at least 10 pp in each direction. Overall and band rows summarize the same institutions.
+
+Across all institutions, median absolute shifts were `r fmt(med("Middle"))` pp for middle-Pell, `r fmt(med("High"))` for high-Pell and `r fmt(med("Low"))` for low-Pell colleges. The middle-minus-low contrast was `r ci_text(1)`, and the high-minus-low contrast was `r ci_text(2)`. For high-Pell institutions, `r f1(up("High"))`% rose at least 10 pp versus `r f1(down("High"))`% falling; for low-Pell institutions the corresponding shares were `r f1(up("Low"))`% and `r f1(down("Low"))`%. This shows how absolute mobility can conceal the direction of reordering.
+
+Among institutions initially in the bottom quarter, median absolute shifts for low- and high-Pell colleges were `r fmt(med("Low",band_labels[1]))` and `r fmt(med("High",band_labels[1]))` pp (difference `r ci_text(3)`). The starting-rank distribution is important because `r sprintf('%.1f%%',share('High',band_labels[1]))` of high-Pell institutions began in the bottom quarter, whereas `r sprintf('%.1f%%',share('Low',band_labels[4]))` of low-Pell institutions began in the top quarter. These findings illustrate how the choice of earnings benchmark can affect comparisons across institutions serving different socioeconomic populations. Rank bounds constrain movement, and band stratification only partly addresses starting-position differences. These descriptive, exploratory contrasts use percentile intervals from `r format(B, big.mark=",")` institution-level bootstrap replications; they do not establish causal value added or account for multiple comparisons. Next, we will refit on the SAT-reporting subset, add SAT within that same subset, and separately add Pell share to the benchmark.

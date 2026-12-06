@@ -1,0 +1,114 @@
+---
+title: "First analysis: earnings-rank shifts by Pell share and initial rank band"
+subtitle: "PBA Milestone 4"
+author: "Group 12"
+date: "2026-12-06"
+format:
+  pdf:
+    documentclass: article
+    geometry:
+      - margin=0.85in
+    fontsize: 10pt
+    number-sections: false
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+```{r}
+library(dplyr)
+```
+
+```{r}
+data_path<-"data/processed/milestone4_colleges.csv"
+sample<-read.csv(data_path, stringsAsFactors = FALSE)
+
+percentile_rank<-function(x) {
+  100 * (rank(x, ties.method = "average") - 1) / (length(x) - 1)}
+
+#raw rankings
+raw_rankings<-percentile_rank(sample$MD_EARN_WNE_P10)
+
+#adjusted rankings
+adj_model<-lm(MD_EARN_WNE_P10 ~ factor(CONTROL) +
+    PCIP52 + PCIP51 + PCIP42 + PCIP26 + PCIP13 + PCIP50,
+    data = sample,
+    na.action = na.fail)
+earning_residuals<-residuals(adj_model)
+
+adj_rankings<-earning_residuals|>
+  percentile_rank()
+
+signed_change<-adj_rankings-raw_rankings
+absolute_change<-abs(signed_change)
+```
+
+```{r}
+#table
+pell_cutoffs <- quantile(sample$PCTPELL, probs = c(1/3, 2/3))
+
+comparison_data<-sample|>
+  mutate(raw_rank = raw_rankings,
+         adj_rank = adj_rankings,
+         signed_change = signed_change,
+         absolute_change = absolute_change,
+         pell_tercile=cut(
+           PCTPELL,
+           breaks = c(-Inf, pell_cutoffs, Inf),
+           labels = c("Low Pell", "Middle Pell", "High Pell"),
+           right = TRUE),
+         raw_band = cut(
+           raw_rank,
+           breaks = c(0, 25, 50, 75, 100),
+           labels = c("0–25", ">25–50", ">50–75", ">75–100"),
+           include.lowest = TRUE))
+
+median_quartiles <- function(x) {
+  quartiles <- quantile(x, c(0.25, 0.75))
+  sprintf("%.2f [%.2f, %.2f]", median(x), quartiles[1], quartiles[2])
+}
+
+summarise_changes <- function(grouped_data) {
+  grouped_data |>
+    summarise(
+      n = n(),
+      signed = median_quartiles(signed_change),
+      absolute = median_quartiles(absolute_change),
+      spearman = if (n_distinct(raw_rank) > 1L &&
+                     n_distinct(adj_rank) > 1L) {
+        sprintf("%.3f", cor(raw_rank, adj_rank, method = "spearman"))
+      } else {
+        "—"
+      },
+      move_10 = sprintf("%.1f", 100 * mean(absolute_change >= 10)),
+      .groups = "drop"
+    )
+}
+
+overall <- comparison_data |>
+  group_by(pell_tercile) |>
+  summarise_changes() |>
+  mutate(rank_band = "All ranks")
+
+within_band <- comparison_data |>
+  group_by(raw_band, pell_tercile) |>
+  summarise_changes() |>
+  rename(rank_band = raw_band) |>
+  mutate(rank_band = as.character(rank_band))
+
+main_table <- bind_rows(overall, within_band) |>
+  select(rank_band, pell_tercile, n, signed, absolute, spearman, move_10)
+
+knitr::kable(
+  main_table,
+  col.names = c(
+    "Raw rank band", "Pell group", "N",
+    "Signed shift, median [Q1, Q3]",
+    "Absolute shift, median [Q1, Q3]",
+    "Spearman correlation", "Moved >= 10 pp (%)"),
+  caption = "Earnings-rank shifts by Pell share and initial rank band")
+```
+Across all 1,660 institutions, the middle Pell group had the largest median absolute change in earnings rank after adjusting for institutional sector and degree-field mix. Its median shift was 5.79 percentile points, compared with 4.82 for the high Pell group and 3.25 for the low Pell group. The middle Pell group also had the largest share of institutions moving at least 10 percentile points (33.3%, compared with 27.7% for the high Pell group and 23.6% for the low Pell group). Median signed shifts were slightly negative in all three groups, ranging from −0.48 to −0.24 percentile points. The pattern varied with starting rank. For example, among institutions in the bottom quarter of the original rankings, the low Pell group moved the most, with a median absolute shift of 7.02 percentile points compared with 4.34 for the middle Pell group and 2.77 for the high Pell group. This reversal shows why it is useful to compare institutions with similar starting ranks.
+
+Next, we will refit the primary model using only institutions with reported SAT scores, then add SAT scores to the model for that same group. This lets us distinguish changes associated with restricting the sample from changes associated with adding SAT scores. We will also fit a separate model that includes the share of students receiving Pell Grants to see how the ranking shifts change when Pell share is part of the earnings benchmark.

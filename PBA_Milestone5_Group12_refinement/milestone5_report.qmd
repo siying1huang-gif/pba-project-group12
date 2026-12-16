@@ -17,6 +17,8 @@ execute:
 stopifnot(as.integer(readLines('output/bootstrap_B.txt')) >= 5000)
 m <- read.csv('output/models.csv'); g <- read.csv('output/groups.csv')
 b <- read.csv('output/bootstrap.csv'); d <- read.csv('data/processed/colleges.csv')
+ps <- read.csv('output/paired_sat_bootstrap.csv'); inf <- read.csv('output/influence_sensitivity.csv', row.names=1)
+stopifnot(ps$B==5000, ps$N==988, nrow(inf)==3)
 v <- read.csv('output/vif.csv'); dg <- read.csv('output/diagnostics.csv')
 stopifnot(nrow(d)==1660, nrow(m)==6, nrow(g)==18, nrow(b)==36)
 ids <- c('Baseline','Expanded','Log','SAT_subset','SAT_added','Pell_added')
@@ -31,7 +33,7 @@ cuts <- quantile(d$PCTPELL,c(1/3,2/3)); d$pell <- cut(d$PCTPELL,c(-Inf,cuts,Inf)
 
 ## Abstract {.unnumbered}
 
-Earnings rankings inform college choice and institutional benchmarking, but their interpretation depends on the characteristics used to define expected earnings. Using 1,660 predominantly bachelor's public and nonprofit institutions from the U.S. College Scorecard, we compare raw earnings percentile ranks with ranks of ordinary least squares residuals across Pell Grant share groups. Adjustment for sector and eight academic fields moves `r f(getm('Expanded','move10'))`% of institutions by at least ten percentile points, yet the low-minus-high Pell median rank gap remains large (`r f(gap('Expanded','raw'))` before and `r f(gap('Expanded','adjusted'))` after adjustment). Middle-Pell institutions exhibit greater median absolute movement than low-Pell institutions across three full-sample field specifications. Among 988 SAT-reporting institutions, adding SAT changes the adjusted median gap from `r f(gap('SAT_subset','adjusted'))` to `r f(gap('SAT_added','adjusted'))` points. These descriptive findings demonstrate substantial benchmark sensitivity, not causal institutional value added. Ranking providers and policymakers should disclose adjustment choices and sample coverage and avoid treating a single earnings ranking as definitive.
+Earnings rankings inform college choice and institutional benchmarking, but their interpretation depends on the characteristics used to define expected earnings. Using 1,660 predominantly bachelor's public and nonprofit institutions from the U.S. College Scorecard, we compare raw earnings percentile ranks with ranks of ordinary least squares residuals across Pell Grant share groups. Adjustment for sector and eight academic fields moves `r f(getm('Expanded','move10'))`% of institutions by at least ten percentile points, yet the low-minus-high Pell median rank gap remains large (`r f(gap('Expanded','raw'))` before and `r f(gap('Expanded','adjusted'))` after adjustment). Middle-Pell institutions exhibit greater median absolute movement than low-Pell institutions across three full-sample field specifications. Among 988 SAT-reporting institutions, adding SAT changes the adjusted median gap from `r f(gap('SAT_subset','adjusted'))` to `r f(gap('SAT_added','adjusted'))` points. The paired bootstrap estimates a signed gap reduction of `r f(ps$gap_reduction)` percentile points (95% CI [`r f(ps$lower_95)`, `r f(ps$upper_95)`]). These findings demonstrate substantial benchmark sensitivity, not causal institutional value added. Ranking providers and policymakers should disclose adjustment choices and sample coverage and avoid treating a single earnings ranking as definitive.
 
 ## Introduction
 
@@ -53,7 +55,7 @@ Our contribution is not a claim that adjusted rankings are new. Instead, we exam
 
 ### Source and sample
 
-We use the U.S. Department of Education College Scorecard Most Recent Cohorts Institution file supplied for the project. The original project identifies the release as June 10, 2026; the exact release date has not been independently confirmed. The file combines reporting years and cohorts, rather than describing a single graduating class or calendar year. The unit of analysis is an institution, with equal institutional weights, not an individual student.
+We use the U.S. Department of Education College Scorecard Most Recent Cohorts Institution file supplied for the project. The original project identifies the release as June 10, 2026, consistent with the archived data-page update date; the supplied file has not been matched byte-for-byte to an official archived download. The file combines reporting years and cohorts, rather than describing a single graduating class or calendar year. The unit of analysis is an institution, with equal institutional weights, not an individual student.
 
 The supplied file contains 6,273 rows. Restricting predominant degree to bachelor's (PREDDEG = 3) leaves 1,947 rows; retaining public and private nonprofit institutions (CONTROL = 1 or 2) leaves 1,803. Complete earnings, Pell and eight selected field shares yield 1,660 unique institutions. Positive, finite SAT averages are available for 988 of these. The complete-case sample is used for both six- and eight-field models to avoid confounding the comparison with changes in observations. Excluded institutions may differ systematically; the sample is not claimed to represent every U.S. college.
 
@@ -96,7 +98,7 @@ We report median signed and absolute movement, proportions moving up or down by 
 
 The six-field model is the original benchmark. The eight-field model is the principal refinement. Log earnings test sensitivity to proportional rather than dollar deviations. SAT sample and Add SAT use identical 988 institutions and differ only in the inclusion of SAT. Add Pell directly incorporates socioeconomic composition as a diagnostic of benchmark choice, not an independent fairness test. Raw and residual ranks are recalculated within each model's sample; Pell thresholds remain fixed at full-sample values.
 
-We use `r readLines('output/bootstrap_B.txt')` institution-level bootstrap draws per specification, sampling with replacement, refitting OLS and recomputing ranks and contrasts. Percentile intervals use the 2.5th and 97.5th percentiles of the draws. They are pointwise, exploratory and conditional on fixed group thresholds and the chosen model. Exchangeability of institutions is assumed; dependence across related institutions and uncertainty in the underlying Scorecard aggregates are not modeled. These are not survey-design confidence intervals or simultaneous tests. No paired interval for the change in the SAT gap is reported.
+We use `r readLines('output/bootstrap_B.txt')` institution-level bootstrap draws per specification, sampling with replacement, refitting OLS and recomputing ranks and contrasts. Percentile intervals use the 2.5th and 97.5th percentiles of the draws. They are pointwise, exploratory and conditional on fixed group thresholds and the chosen model. Exchangeability of institutions is assumed; dependence across related institutions and uncertainty in the underlying Scorecard aggregates are not modeled. These are not survey-design confidence intervals or simultaneous tests. An additional 5,000 paired bootstrap draws use identical resampled SAT-reporting institutions for both specifications, refitting and reranking each model and calculating the difference in their signed median gaps. The influence check refits the expanded model after excluding the top one and five cases by full-sample Cook's distance, retaining fixed Pell thresholds and recalculating ranks. These exclusion counts are exploratory diagnostic choices, not formal deletion rules.
 
 We assess the expanded OLS model with VIF, residual plots, the studentized Breusch--Pagan test and Cook's distance. HC2 standard errors account for heteroskedasticity in coefficient inference without changing fitted values or ranks. They do not repair omitted-variable bias or functional-form problems. In-sample fit is appropriate for describing the selected benchmark, not evidence of predictive validity on new institutions.
 
@@ -109,7 +111,7 @@ The expanded benchmark moves `r f(getm('Expanded','move10'))`% of institutions (
 ```{r}
 #| label: tbl-models
 #| tbl-cap: "Overall ranking sensitivity by benchmark."
-z <- m[match(ids,m$model),]; knitr::kable(data.frame(Model=lab(z$model),N=z$N,`R squared`=z$R2,Spearman=z$spearman,`Move >=10 (%)`=z$move10,check.names=FALSE),digits=3)
+z <- m[match(ids,m$model),]; knitr::kable(data.frame(Model=lab(z$model),N=z$N,`R squared`=z$R2,Spearman=z$spearman,`Move >=10 (%)`=z$move10,check.names=FALSE),digits=c(0,0,3,3,2),row.names=FALSE)
 ```
 
 @tbl-models shows that adding engineering and computer science increases in-sample fit and lowers raw-to-adjusted rank correlation. Even a relatively high rank correlation can coexist with meaningful changes for many colleges. Log-scale R squared is not directly comparable with dollar-scale R squared. SAT-added and Pell-added models are alternative benchmarks, not automatically better rankings because their fit is higher.
@@ -145,15 +147,25 @@ knitr::kable(data.frame(Contrast=terms,`Six fields`=sapply(keys,function(k)ci('B
 
 @tbl-contrasts shows the middle-minus-low absolute movement contrast remains positive with intervals excluding zero across all three full-sample specifications. By contrast, high-minus-low absolute movement is not consistently distinguishable from zero. The expanded model's positive signed and upward-share contrasts are not reproduced with intervals excluding zero under log earnings. The bottom-band contrast is also specification-sensitive. These mixed findings are important: the evidence supports differential ranking sensitivity, but not a universal high-Pell advantage from adjustment. An interval containing zero is inconclusive, not proof of equality. Multiple exploratory comparisons increase the chance of false-positive findings.
 
+Within starting-rank bands (see @tbl-bands), middle-Pell institutions do not consistently have the largest median absolute movement. In the 25--50 band, low-Pell institutions move 14.41 points versus 11.33 for middle-Pell institutions. This suggests starting-rank composition may contribute to the overall contrast; the stratification does not quantify that contribution or establish an independent Pell effect.
+
 ### SAT and Pell sensitivity
 
-Within the same 988 institutions, adding SAT changes the adjusted low-minus-high median gap from `r f(gap('SAT_subset','adjusted'))` to `r f(gap('SAT_added','adjusted'))` points, a descriptive reduction of `r f(gap('SAT_subset','adjusted')-gap('SAT_added','adjusted'))` points. The respective pointwise intervals are `r ci('SAT_subset','median_rank_gap')` and `r ci('SAT_added','median_rank_gap')` (estimate followed by interval). The latter includes zero, so the apparent reversal is not established as a population reversal. These intervals do not constitute a formal test of the difference between specifications.
+Within the same 988 institutions, adding SAT changes the adjusted low-minus-high median gap from `r f(gap('SAT_subset','adjusted'))` to `r f(gap('SAT_added','adjusted'))` points, a descriptive reduction of `r f(gap('SAT_subset','adjusted')-gap('SAT_added','adjusted'))` points. The respective pointwise intervals are `r ci('SAT_subset','median_rank_gap')` and `r ci('SAT_added','median_rank_gap')` (estimate followed by interval). The latter includes zero, so the apparent reversal is not established as a population reversal. The paired bootstrap directly estimates the signed gap reduction at `r f(ps$gap_reduction)` points (pointwise 95% CI [`r f(ps$lower_95)`, `r f(ps$upper_95)`]). This supports a difference between benchmarks under the resampling assumptions, not a causal SAT effect. The signed reduction crosses zero in the point estimates of the gaps; it is not the reduction in their absolute magnitudes.
 
 The comparison suggests that accounting for reported preparation/selectivity materially changes institutional benchmarks. However, SAT reporting is selective, SAT is associated with socioeconomic opportunity, and the result cannot be generalized to all 1,660 institutions. Directly adding Pell produces an adjusted median gap of `r f(gap('Pell_added','adjusted'))` points. This is expected to change the benchmark because the grouping variable is itself included in the regression; it does not independently establish fairness or discrimination.
 
 ### Model diagnostics
 
-The expanded model's maximum VIF is `r f(max(v$VIF))`, below common screening thresholds of 5 or 10. This provides little indication of severe linear multicollinearity among included predictors, not proof that the model is correctly specified. The Breusch--Pagan statistic is `r f(dg$BP)` (p = `r format(dg$p,scientific=TRUE,digits=3)`), providing evidence against constant error variance. HC2 coefficient standard errors are therefore reported in the appendix. Maximum Cook's distance is `r f(dg$max_cook)`, above the heuristic 4/N screening threshold. Potentially influential institutions warrant investigation; no exclusion-based sensitivity result is claimed, and observations are retained rather than deleted solely for influence.
+The expanded model's maximum VIF is `r f(max(v$VIF))`, below common screening thresholds of 5 or 10. This provides little indication of severe linear multicollinearity among included predictors, not proof that the model is correctly specified. The Breusch--Pagan statistic is `r f(dg$BP)` (p = `r format(dg$p,scientific=TRUE,digits=3)`), providing evidence against constant error variance. HC2 coefficient standard errors are therefore reported in the appendix. Maximum Cook's distance is `r f(dg$max_cook)`, above the heuristic 4/N screening threshold. The residual plots screen for unequal spread, tail departures and leverage; HC2 does not correct functional-form errors. The full sample remains primary because influence alone is not evidence of erroneous data.
+
+```{r}
+#| label: tbl-influence
+#| tbl-cap: "Influence sensitivity: refitting and reranking after exclusions."
+knitr::kable(data.frame(Sample=c("Full sample","Exclude top 1","Exclude top 5"),N=inf$N,`Move (%)`=inf$move10,`Adjusted gap`=inf$adjusted_gap,`Middle-low absolute`=inf$abs_middle_low,check.names=FALSE),digits=2,row.names=FALSE)
+```
+
+@tbl-influence shows that the persistent gap and positive middle-minus-low movement contrast survive both exclusions. These are descriptive sensitivity checks, not separate significance tests. The expanded model associates a one-percentage-point higher engineering or computer science award share with approximately USD 673 or USD 473 higher fitted median earnings, respectively, holding sector and other included shares fixed. Because shares are compositional, these changes are relative to omitted fields, not individual returns to majors.
 
 ## Discussion
 
@@ -163,7 +175,7 @@ The persistence of the group gap after field adjustment is consistent with the c
 
 ### Practical significance and stakeholder recommendations
 
-Statistical uncertainty and practical importance are different. The middle-minus-low absolute movement contrast is supported by pointwise intervals across the three field specifications, but its magnitude is only a few percentile points. Conversely, the overall movement of hundreds of institutions and the large same-sample SAT gap change are practically relevant descriptive quantities even without a formal paired test of the latter. No policy threshold or actual change in stakeholder behavior has been measured.
+Statistical uncertainty and practical importance are different. The middle-minus-low absolute movement contrast is supported by pointwise intervals across the three field specifications, but its magnitude is only a few percentile points. Conversely, the overall movement of hundreds of institutions and the large same-sample SAT gap change are practically relevant descriptive quantities with the paired interval now supporting the SAT specification contrast. No policy threshold or actual change in stakeholder behavior has been measured.
 
 For **ranking providers**, publish raw and adjusted outcomes together, disclose the variables and reference sample, and report rank stability by group. A single adjusted ranking can conceal consequential model choices. SAT should not be included automatically merely because it increases in-sample fit; coverage and the intended benchmark must be considered.
 
@@ -175,13 +187,13 @@ For **students and families**, use earnings information alongside program-specif
 
 This cross-sectional, institution-level analysis cannot identify causal value added. Unmeasured student characteristics, geography, local labor markets, institutional resources and occupational choices may affect observed earnings. Aggregate Pell share is an imperfect socioeconomic proxy and does not describe individual Pell recipients' outcomes. The earnings measure excludes some students and does not necessarily represent graduates; predictors may describe different cohorts. Complete-case filtering and selective SAT reporting restrict generalizability. Equal institution weighting answers an institutional comparison question, not a student-weighted welfare question.
 
-The selected field shares are incomplete and the expanded specification was chosen during refinement. Rank movement depends on the comparison set, starting position, and chosen ten-point threshold. The bootstrap treats institutions as exchangeable and does not capture model-selection or measurement uncertainty. HC2 addresses coefficient variance, not causal identification. Influential-case exclusion and out-of-sample validation have not been performed. These limitations do not negate the descriptive comparison, but constrain claims about fairness, prediction and policy effects.
+The selected field shares are incomplete and the expanded specification was chosen during refinement. Rank movement depends on the comparison set, starting position, and chosen ten-point threshold. The bootstrap treats institutions as exchangeable and does not capture model-selection or measurement uncertainty. HC2 addresses coefficient variance, not causal identification. The limited influential-case exclusions support qualitative robustness but do not address all dependence or misspecification; out-of-sample validation has not been performed. These limitations do not negate the descriptive comparison, but constrain claims about fairness, prediction and policy effects.
 
-Future work should verify cohort metadata, examine influential institutions and alternative field groupings, compare additional earnings horizons, and investigate common-support or student-weighted comparisons where suitable data exist. A causal study would require a separate identification strategy and richer data.
+Future work should verify cohort metadata, investigate shared reporting across campuses and alternative field groupings, compare additional earnings horizons, and investigate common-support or student-weighted comparisons where suitable data exist. A causal study would require a separate identification strategy and richer data.
 
 ## Conclusion
 
-Raw-to-adjusted earnings ranking changes differ across Pell groups, but their direction and magnitude depend on the benchmark. Field adjustment substantially reorders institutions while leaving a large socioeconomic median rank gap. Middle-Pell institutions show consistently greater absolute movement than low-Pell institutions across the three field specifications, whereas several high-Pell contrasts are less stable. Adding SAT changes the group comparison substantially within the reporting sample, without establishing a causal explanation or a definitive reversal. The central contribution is therefore evidence of ranking sensitivity, not a proposed universally correct ranking. Transparent benchmarks, coverage disclosure and complementary outcomes are essential for responsible use of earnings rankings.
+Raw-to-adjusted earnings ranking changes differ across Pell groups, but their direction and magnitude depend on the benchmark. Field adjustment substantially reorders institutions while leaving a large socioeconomic median rank gap. Middle-Pell institutions show consistently greater absolute movement than low-Pell institutions across the three field specifications, whereas several high-Pell contrasts are less stable. Adding SAT changes the group comparison substantially within the reporting sample, with a paired 95% interval excluding zero for the signed gap reduction, without establishing a causal explanation or a definitive reversal. The central contribution is therefore evidence of ranking sensitivity, not a proposed universally correct ranking. Transparent benchmarks, coverage disclosure and complementary outcomes are essential for responsible use of earnings rankings.
 
 ## References {.unnumbered}
 
@@ -210,7 +222,7 @@ knitr::kable(read.csv('output/rank_bands.csv'),digits=2)
 ```{r}
 #| label: tbl-coefficients
 #| tbl-cap: "Expanded OLS benchmark coefficients with HC2 standard errors. Field shares are fractions, so a one-percentage-point difference corresponds to 0.01 times the reported coefficient."
-ct <- read.csv('output/coefficients_HC2.csv',check.names=FALSE); names(ct)[1] <- 'Term'; knitr::kable(ct,digits=3)
+ct <- read.csv('output/coefficients_HC2.csv',check.names=FALSE); names(ct)[1] <- 'Term'; ct$Term <- c('Intercept','Private nonprofit','Business','Health','Psychology','Biology','Education','Arts','Engineering','Computer science'); ct[[5]] <- format.pval(ct[[5]],digits=3,eps=0.001); knitr::kable(ct,digits=2,row.names=FALSE)
 ```
 
 @tbl-coefficients documents the fitted benchmark. Coefficients describe conditional institutional associations; the research outcomes are the rank contrasts rather than individual coefficient significance.
@@ -220,7 +232,7 @@ ct <- read.csv('output/coefficients_HC2.csv',check.names=FALSE); names(ct)[1] <-
 ```{r}
 #| label: tbl-vif
 #| tbl-cap: "Variance inflation factors for the expanded benchmark."
-knitr::kable(v,digits=3)
+v$term <- c('Sector','Business','Health','Psychology','Biology','Education','Arts','Engineering','Computer science'); knitr::kable(v,digits=3,row.names=FALSE)
 ```
 
-Reproducibility: `prepare_data.R` reconstructs the compact analysis dataset from the original source file. `final_analysis.R` produces the CSV tables and figures using seed 2026 for bootstrap resampling. `final_results.qmd` provides supplementary model and group summaries. The report reads generated outputs rather than rerunning the bootstrap. The `output/sessionInfo.txt` file records the R environment; the verification folder records independent point-estimate checks and the source file checksum. The source data and analysis scripts should be retained with the project, subject to repository size constraints.
+Reproducibility: `prepare_data.R` reconstructs the compact analysis dataset from the original source file. `final_analysis.R` produces the CSV tables and figures using seed 2026 for bootstrap resampling. `sensitivity_analysis.R` produces the influence and paired SAT outputs using seed 2027. `final_results.qmd` provides supplementary model and group summaries. The report reads generated outputs rather than rerunning the bootstrap. The `output/sessionInfo.txt` file records the R environment; the verification folder records independent point-estimate checks and the source file checksum. The source data and analysis scripts should be retained with the project, subject to repository size constraints.

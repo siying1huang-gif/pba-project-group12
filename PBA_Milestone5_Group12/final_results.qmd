@@ -7,7 +7,6 @@ format:
     fig-pos: "H"
 ---
 
-**Terms.** *Raw rank* = percentile rank (0 to 100) of median earnings. *Adjusted rank* = percentile rank of actual minus predicted earnings, where the prediction uses sector and the share of degrees in six fields (business, health, psychology, biological sciences, education, arts). Pell share is not in this model. *Shift* = adjusted rank minus raw rank (+10 = moves up 10 points). *Low / Middle / High* = thirds of colleges by Pell share (cut-offs 27.1% and 39.4%). Sample: 1,660 colleges, 988 of them with an SAT score.
 
 # 1. Who the colleges are
 

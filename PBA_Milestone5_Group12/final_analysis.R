@@ -1,23 +1,20 @@
-# =============================================================================
-# PBA Group 12 - Final analysis (main analysis, sections 0-9)
-# Do changes between raw and model-adjusted college earnings rankings differ
+# PBA Group 12 - Analysis code
+#
+# RQ: Do changes between raw and model-adjusted college earnings rankings differ
 # across colleges with low, middle and high shares of Pell Grant students?
 #
-# HOW TO RUN: open PBA_final-project.Rproj, then run this file from top to bottom.
+# HOW TO RUN: open PBA_final-project.Rproj, then run this file from top to bottom
+# (click "Source", or press Ctrl+Shift+Enter). 
 # Run once if needed: install.packages(c("dplyr", "readr", "ggplot2", "broom"))
-#
-# LABELS above each block:
-#   [COPIED  : file]  same code as in that file
-#   [ADAPTED : file]  taken from that file, with the change described
-#   [NEW]             not in any earlier file
-#   "Plan: M2/M5"     the milestone where we said we would do this
-# M2 = PBA_Milestone2_College_Rankings_2026.qmd   M3 = milestone3_report.qmd
-# M4 = milestone4_report_final.qmd                M5 = milestone5_report.qmd
-# =============================================================================
+
+# WORKING COMMENTS AT THE BEGINNINGS OF CHUNKS OF CODES THAT HAVE TO BE DELETED 
+# MARKING WHETHER THE CODE IS FULLY OR PARTIALLY FROM PREVIOUS MILESTONES
 
 
-# 0. SETUP --------------------------------------------------------------------
-# [NEW] packages and folders
+# -----SETUP-----
+
+# TO BE DELETED - NEW 
+# Loading the packages and defining the folders for data, figures and tables
 library(dplyr)
 library(readr)
 library(ggplot2)
@@ -31,10 +28,13 @@ out_dir   <- file.path(folder, "output")
 dir.create(fig_dir, showWarnings = FALSE)
 dir.create(out_dir, showWarnings = FALSE)
 
-# [COPIED : M4] the six fields
+# TO BE DELETED - COPIED FROM M4; UNCHANGED
+# The six degree fields used to predict earnings (business, health, psychology,
+# biological sciences, education, visual and performing arts)
 fields <- c("PCIP52", "PCIP51", "PCIP42", "PCIP26", "PCIP13", "PCIP50")
 
-# [ADAPTED : M3] one look for all charts; added a white background
+# TO BE DELETED - M3 + WHITE BACKGR
+# One shared theme for all the charts 
 plot_theme <- theme_minimal(base_size = 11) +
   theme(plot.title = element_text(face = "bold", size = 13),
         plot.subtitle = element_text(size = 10),
@@ -43,9 +43,11 @@ plot_theme <- theme_minimal(base_size = 11) +
         plot.background = element_rect(fill = "white", color = NA))
 
 
-# 1. DATA ---------------------------------------------------------------------
-# [ADAPTED : M2 appendix] rewritten with dplyr. This block runs ONLY if the large
-# original file is in data/raw/. You do not need it for the rest of the script.
+# -----DATA-----
+
+# TO BE DELETED - ADAPTED FROM M2 - REWRITTEN WITH DPLYR. RUNS ONLY IF THE LARGE RAW FILE IS IN data/raw/
+# Build the small data file from the large raw Scorecard file. Runs only if the 
+# raw file is present
 if (file.exists(raw_file)) {
   all_columns  <- names(read_csv(raw_file, n_max = 0, show_col_types = FALSE))
   pcip_columns <- grep("^PCIP[0-9]{2}$", all_columns, value = TRUE)
@@ -76,28 +78,34 @@ if (file.exists(raw_file)) {
   }
 }
 
-# [ADAPTED : M4] read the small data file and keep complete rows
+# TO BE DELETED - ADAPTED FROM M4- READS THE SMALL DATA FILE AND KEEPS COMPLETE ROWS
+# Read the small data file and keep public and private nonprofit bachelor's colleges
+# with complete data.
 required <- c("UNITID", "PREDDEG", "PCTPELL", "MD_EARN_WNE_P10", "CONTROL", fields)
 d <- read.csv(data_file, stringsAsFactors = FALSE,
               na.strings = c("", "NA", "NULL", "PrivacySuppressed"))
 d <- d[which(d$PREDDEG == 3 & d$CONTROL %in% c(1, 2)), , drop = FALSE]
 d <- d[complete.cases(d[required]), , drop = FALSE]
-# [COPIED : M4] safety checks
+
+# TO BE DELETED - COPIED FROM M4 ; UNCHANGED
+# Safety checks - stop with an error if the data look wrong
 stopifnot(nrow(d) > 1, !anyDuplicated(d$UNITID),
           all(d$PCTPELL >= 0 & d$PCTPELL <= 1))
 nrow(d)                      # 1660
 
 
-# 2. HELPER FUNCTIONS ---------------------------------------------------------
-# [COPIED : M4] percentile rank (0 = lowest, 100 = highest) and labels
-# (only change: plain hyphens in band_labels, so they display on every computer)
+# -----HELPER FUNCTIONS-----
+
+# TO BE DELETED - ADAPTED FROM M4 - PLAIN HYPHENS IN band_labels SO THEY DISPLAY ON EVERY COMPUTER
+# Percentile rank function (0 = lowest, 100 = highest), group labels and the model formula
 rank_pct <- function(x) 100 * (rank(x, ties.method = "average") - 1)/(length(x)-1)
 pell_labels <- c("Low", "Middle", "High")
 band_labels <- c("0-25", ">25-50", ">50-75", ">75-100")
 model_formula <- reformulate(c("factor(CONTROL)", fields), "MD_EARN_WNE_P10")
 
-# [ADAPTED : M4] same pipeline, but the model and Pell cut-offs can now be
-# changed, so the extra checks reuse exactly the same steps
+# TO BE DELETED - ADAPTED FROM M4 - SAME STEPS, BUT THE MODEL AND THE PELL CUT-OFFS CAN NOW BE CHANGED SO THE EXTRA CHECKS REUSE THEM
+# Pipeline that fits the model, builds raw and adjusted ranks, the rank shift,
+# the Pell group and the starting-rank band for every college
 pipeline <- function(dat, formula = model_formula, cuts = NULL) {
   model <- lm(formula, data = dat, na.action = na.fail)
   raw <- rank_pct(dat$MD_EARN_WNE_P10)
@@ -110,13 +118,15 @@ pipeline <- function(dat, formula = model_formula, cuts = NULL) {
 }
 
 
-# 3. DESCRIBE THE DATA --------------------------------------------------------
-# Plan: M2 step 1 (descriptive checks)
-# [COPIED : M4] Pell cut-offs
+# -----DESCRIBING THE DATA-----
+
+# TO BE DELETED - COPIED FROM M4 ; UNCHANGED
+# Pell share cut-offs that split the colleges into three equal-sized groups
 cuts <- quantile(d$PCTPELL, c(1/3, 2/3), names = FALSE)
 cuts
 
-# [NEW] the three groups, and how many report SAT
+# TO BE DELETED - NEW 
+# Add the Pell group, the sector and an SAT indicator; then describe each group
 d <- d |>
   mutate(pell = cut(PCTPELL, c(-Inf, cuts, Inf), labels = pell_labels),
          sector = if_else(CONTROL == 1, "Public", "Private nonprofit"),
@@ -134,13 +144,16 @@ group_description <- d |>
 print(group_description, width = Inf)
 write_csv(group_description, file.path(out_dir, "table1_pell_groups.csv"))
 
-# Colleges with and without SAT scores
+# TO BE DELETED - NEW 
+# Compare colleges with and without an SAT score
 d |>
   group_by(reports_sat) |>
   summarize(n = n(), mean_pell = 100 * mean(PCTPELL),
             median_earnings = median(MD_EARN_WNE_P10))
 
-# [ADAPTED : M3 figure 1] median earnings instead of mean earnings
+# TO BE DELETED - ADAPTED FROM M3 FIGURE 1: MEDIAN EARNINGS INSTEAD OF MEAN EARNINGS
+# CAUSE WE USE MEDIAN EVERYWHERE ELSE 
+# Figure 1: Pell share against median earnings, one dot per college
 figure1 <- ggplot(d, aes(x = PCTPELL * 100, y = MD_EARN_WNE_P10)) +
   geom_point(alpha = 0.35, color = "#477EA8", size = 1.35) +
   geom_smooth(method = "lm", se = FALSE, color = "#B64B44", linewidth = 0.85) +
@@ -156,7 +169,8 @@ figure1
 ggsave(file.path(fig_dir, "fig1_pell_vs_earnings.png"), figure1,
        width = 8.3, height = 5.2, dpi = 300)
 
-# [ADAPTED : M3 figure 2] only the variable names and file path changed
+# TO BE DELETED - ADAPTED FROM M3 - CHANGED THE NAME AND PATH 
+# Figure 2: Pell share against average SAT score, for colleges that report SAT
 sat_sample <- subset(d, is.finite(SAT_AVG) & SAT_AVG > 0)
 figure2 <- ggplot(sat_sample, aes(x = PCTPELL * 100, y = SAT_AVG)) +
   geom_point(alpha = 0.35, color = "#477EA8", size = 1.35) +
@@ -172,14 +186,17 @@ figure2
 ggsave(file.path(fig_dir, "fig2_pell_vs_sat.png"), figure2,
        width = 8.3, height = 5.2, dpi = 300)
 
-# [NEW] correlations quoted in the text
+# TO BE DELETED - NEW 
+# Correlations of Pell share with earnings and with SAT
 cor(d$PCTPELL, d$MD_EARN_WNE_P10)
 cor(sat_sample$PCTPELL, sat_sample$SAT_AVG)
 
 
-# 4. MAIN MODEL AND RANKINGS --------------------------------------------------
-# Plan: M2 step 2, M5 "Ranking and analysis". Pell is NOT in this model.
-# [NEW] look at the model itself
+# -----MAIN MODEL AND RANKINGS-----
+
+# TO BE DELETED - NEW 
+# Fit the main earnings model (Pell share is deliberately not in it) and save its
+# coefficients and fit
 main_model <- lm(model_formula, data = d)
 # field shares are proportions (0-1), so "per 10 points" = estimate * 0.1
 coefficients_table <- tidy(main_model) |>
@@ -188,13 +205,15 @@ coefficients_table
 glance(main_model) |> select(r.squared, adj.r.squared, nobs)
 write_csv(coefficients_table, file.path(out_dir, "table2_main_model.csv"))
 
-# [COPIED : M4] ranks and shifts
+# TO BE DELETED - COPIED FROM M4 ; UNCHANGED.
+# Raw and adjusted ranks and rank shifts for every college in the main model
 a <- pipeline(d)
 
 
-# 5. COMPARE THE PELL GROUPS --------------------------------------------------
-# Plan: M2 step 3, M5 "Ranking and analysis"
-# [COPIED : M4] summary table, overall and within starting rank bands
+# -----COMPARING THE PELL GROUPS-----
+
+# TO BE DELETED - COPIED FROM M4 - UNCHANGED.
+# Summary table of the rank shifts by Pell group, overall and within each starting-rank band
 interval <- function(x) sprintf("%.2f [%.2f, %.2f]", median(x),
                                 quantile(x,.25), quantile(x,.75))
 summary_row <- function(x, band, pell) {
@@ -212,18 +231,21 @@ main_table <- do.call(rbind, lapply(c("All ranks", band_labels), function(b) {
 main_table
 write_csv(main_table, file.path(out_dir, "table3_shifts.csv"))
 
-# [NEW] Spearman correlation between raw and adjusted ranks (promised in M2, M5)
+# TO BE DELETED - NEW
+# Rank correlation (Spearman) between raw and adjusted ranks, overall and by Pell group
 cor(a$raw, a$adjusted, method = "spearman")
 a |>
   group_by(pell) |>
   summarize(spearman = cor(raw, adjusted, method = "spearman"))
 
 
-# 6. CHARTS OF THE RANK SHIFTS ------------------------------------------------
-# Plan: M2 step 3 (distributions; plot shifts against raw rank)
-# [NEW] all of this section
+# -----CHARTS OF THE RANK SHIFTS-----
+
+# TO BE DELETED - ALL NEW CODE IN THIS SECTION 
+
 pell_colors <- c(Low = "#477EA8", Middle = "#9A9A9A", High = "#B64B44")
 
+# Figure 3: raw rank against adjusted rank, one panel per Pell group
 figure3 <- ggplot(a, aes(x = raw, y = adjusted)) +
   geom_point(alpha = 0.35, color = "#477EA8", size = 1) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
@@ -232,6 +254,7 @@ figure3 <- ggplot(a, aes(x = raw, y = adjusted)) +
        x = "Raw percentile rank", y = "Adjusted percentile rank") +
   plot_theme
 
+# Figure 4: rank shift against starting (raw) rank, one panel per Pell group
 figure4 <- ggplot(a, aes(x = raw, y = shift, color = pell)) +
   geom_point(alpha = 0.35, size = 1) +
   geom_hline(yintercept = 0, linetype = "dashed") +
@@ -242,6 +265,7 @@ figure4 <- ggplot(a, aes(x = raw, y = shift, color = pell)) +
        x = "Raw percentile rank", y = "Shift (percentile points)") +
   plot_theme
 
+# Figure 5: signed rank shift by Pell group (direction of the shifts)
 figure5 <- ggplot(a, aes(x = pell, y = shift, fill = pell)) +
   geom_boxplot() +
   geom_hline(yintercept = 0, linetype = "dashed") +
@@ -250,6 +274,7 @@ figure5 <- ggplot(a, aes(x = pell, y = shift, fill = pell)) +
        x = "Pell group", y = "Shift (percentile points)") +
   plot_theme
 
+# Figure 6: size of the rank shift within each starting-rank band
 figure6 <- ggplot(a, aes(x = band, y = abs(shift), fill = pell)) +
   geom_boxplot(outlier.size = 0.6) +
   scale_fill_manual(values = pell_colors) +
@@ -258,6 +283,7 @@ figure6 <- ggplot(a, aes(x = band, y = abs(shift), fill = pell)) +
        fill = "Pell group") +
   plot_theme
 
+# Figure 7: share of colleges in each group that move up or down by 10 points or more
 movers <- a |>
   group_by(pell) |>
   summarize(Up = 100 * mean(shift >= 10), Down = 100 * mean(shift <= -10))
@@ -280,10 +306,11 @@ ggsave(file.path(fig_dir, "fig6_shift_by_band.png"), figure6, width = 8.3, heigh
 ggsave(file.path(fig_dir, "fig7_movers.png"), figure7, width = 7, height = 4.5, dpi = 300)
 
 
-# 7. BOOTSTRAP CONFIDENCE INTERVALS -------------------------------------------
-# Plan: M2 step 4 (re-run models and ranks inside every bootstrap sample)
-# [ADAPTED : M4] the three "size" contrasts; [NEW] the three "direction" ones.
-# Each is a difference between two Pell groups.
+# -----BOOTSTRAP CONFIDENCE INTERVALS-----
+
+# TO BE DELETED - ADAPTED FROM M4 - SIZE FROM M4, DIRECTION IS NEW
+# Function that computes the six differences between Pell groups that we want
+# intervals for (three about size of shifts, three about direction)
 contrast <- function(z) {
   med <- function(p) median(abs(z$shift[z$pell == p]))
   bottom <- function(p) median(abs(z$shift[z$pell == p & z$band == band_labels[1]]))
@@ -298,8 +325,9 @@ contrast <- function(z) {
     "% down 10+: High - Low"          = down("High") - down("Low"))
 }
 
-# [NEW] bootstrap with a for loop and slice_sample, as in class
-# (replaces the hand-written random number generator in M4)
+# TO BE DELETED - NEW - REPLACES THE WRITTEN RANDOM NUMBER GENERATOR IN M4 WITH A FOR LOOP AND slice_sample AS IN PROF SLIDES
+# Bootstrap function: re-sample the colleges with replacement, repeat the whole
+# analysis in every sample and take 95% intervals from the results
 bootstrap <- function(dat, formula = model_formula, cuts = NULL, B = 1000) {
   set.seed(2026)
   results <- vector("list", B)
@@ -317,11 +345,14 @@ bootstrap <- function(dat, formula = model_formula, cuts = NULL, B = 1000) {
                           row.names = NULL))
 }
 
+# TO BE DELETED - NEW 
+# Run the bootstrap for the main model and save the table of intervals
 main_boot <- bootstrap(d)          # takes a little while
 main_boot$table
 write_csv(main_boot$table, file.path(out_dir, "table4_bootstrap.csv"))
 
-# [NEW] show the bootstrap distributions
+# TO BE DELETED - NEW
+# Figure 8: distribution of each bootstrap difference
 draws <- as.data.frame(main_boot$draws)
 draws_long <- bind_rows(lapply(names(draws), function(v)
   data.frame(comparison = v, value = draws[[v]])))
@@ -336,19 +367,14 @@ figure8
 ggsave(file.path(fig_dir, "fig8_bootstrap.png"), figure8, width = 10, height = 5.5, dpi = 300)
 
 
-# 8. EXTRA CHECKS (sensitivity) -----------------------------------------------
-# Plan: M2 step 4, M5 "Sensitivity analyses"
-#
-# WRITE DOWN EXPECTATIONS BEFORE RUNNING THIS PART (proposal, team to confirm):
-#  Add SAT : High-Pell colleges move up compared with the same sample without SAT.
-#            Surprise: they move down.
-#  Add Pell: High-Pell colleges move up, largely by construction.
-#            Surprise: almost no change.
-#  SAT sample only: the pattern may change, because fewer High-Pell colleges
-#            report SAT. Surprise: the pattern stays the same.
-#
-# [NEW] all of this section. The Pell cut-offs stay the same as in the main
-# analysis, so "Low", "Middle" and "High" always mean the same thing.
+# -----SENSITIVITY CHECKS WITH OTHER MODELS AND SAMPLES-----
+
+#TO BE DELETED - ALL NEW IN THIS SECTION 
+
+# Define the four setups: the main model, the main model on the SAT sample, the SAT
+# sample with SAT added, and all colleges with Pell share added. The Pell cut-offs
+# stay the same as in the main analysis, so "Low", "Middle" and "High" always mean
+# the same colleges.
 sat_formula  <- update(model_formula, . ~ . + SAT_AVG)
 pell_formula <- update(model_formula, . ~ . + PCTPELL)
 
@@ -358,6 +384,7 @@ checks <- list(
   "3 SAT sample, plus SAT"  = list(data = sat_sample, formula = sat_formula),
   "4 All colleges, plus Pell" = list(data = d,        formula = pell_formula))
 
+# Rank shifts by Pell group in every setup
 check_groups <- bind_rows(lapply(names(checks), function(nm) {
   s <- checks[[nm]]
   pipeline(s$data, s$formula, cuts) |>
@@ -372,6 +399,7 @@ check_groups <- bind_rows(lapply(names(checks), function(nm) {
 print(check_groups, n = Inf)
 write_csv(check_groups, file.path(out_dir, "table5_checks_groups.csv"))
 
+# How much each setup's model explains and how similar its adjusted ranking is to the raw one
 check_models <- bind_rows(lapply(names(checks), function(nm) {
   s <- checks[[nm]]
   fit <- lm(s$formula, data = s$data)
@@ -384,6 +412,7 @@ check_models <- bind_rows(lapply(names(checks), function(nm) {
 check_models
 write_csv(check_models, file.path(out_dir, "table6_checks_models.csv"))
 
+# Bootstrap intervals for the group differences in every setup (takes a while)
 check_intervals <- bind_rows(lapply(names(checks), function(nm) {
   s <- checks[[nm]]
   bootstrap(s$data, s$formula, cuts)$table |> mutate(check = nm, .before = 1)
@@ -391,6 +420,7 @@ check_intervals <- bind_rows(lapply(names(checks), function(nm) {
 check_intervals
 write_csv(check_intervals, file.path(out_dir, "table7_checks_intervals.csv"))
 
+# Figure 9: group differences with 95% intervals in every setup
 figure9 <- ggplot(check_intervals, aes(x = estimate, y = check)) +
   geom_vline(xintercept = 0, linetype = "dashed") +
   geom_errorbarh(aes(xmin = lower_95, xmax = upper_95), height = 0.2) +
@@ -405,12 +435,11 @@ figure9
 ggsave(file.path(fig_dir, "fig9_checks.png"), figure9, width = 12, height = 6, dpi = 300)
 
 
-# 9. ADJUSTED RANKINGS BY PELL GROUP (extra charts) ---------------------------
-# [NEW] all of this section. It shows the ADJUSTED values themselves, not only
-# the shifts: where each Pell group sits in the raw ranking and in the adjusted
-# ranking, in the main model and in the three extra setups of section 8.
+# -----ADJUSTED RANKINGS BY PELL GROUP-----
 
-# --- 9a. raw and adjusted rank distributions, main model ---
+#TO BE DELETED = ENTIRE SECTION NEW
+
+# Raw and adjusted ranks of the three Pell groups in the main model
 main_ranks <- pipeline(d, model_formula, cuts)
 
 ranks_long <- bind_rows(
@@ -425,6 +454,7 @@ rank_summary <- ranks_long |>
 rank_summary
 write_csv(rank_summary, file.path(out_dir, "table8_rank_summary.csv"))
 
+# Figure 10: raw and adjusted rank distributions by Pell group
 figure10 <- ggplot(ranks_long, aes(x = pell, y = rank, fill = type)) +
   geom_boxplot(outlier.alpha = 0.3, width = 0.65) +
   scale_fill_manual(values = c("Raw ranking" = "#9A9A9A", "Adjusted ranking" = "#477EA8")) +
@@ -435,7 +465,7 @@ figure10 <- ggplot(ranks_long, aes(x = pell, y = rank, fill = type)) +
 figure10
 ggsave(file.path(fig_dir, "fig10_rank_distributions.png"), figure10, width = 8, height = 5, dpi = 300)
 
-# --- 9b. median raw vs median adjusted rank in all four setups ---
+# Median raw and median adjusted rank of each Pell group in all four setups
 setup_ranks <- bind_rows(lapply(names(checks), function(nm) {
   s <- checks[[nm]]
   pipeline(s$data, s$formula, cuts) |>
@@ -447,6 +477,7 @@ setup_ranks <- bind_rows(lapply(names(checks), function(nm) {
 setup_ranks
 write_csv(setup_ranks, file.path(out_dir, "table9_setup_median_ranks.csv"))
 
+# Figure 11: the move from raw to adjusted median rank for each group and setup
 figure11 <- ggplot(setup_ranks, aes(x = pell)) +
   geom_segment(aes(xend = pell, y = median_raw, yend = median_adjusted),
                arrow = arrow(length = unit(0.15, "cm")), color = "#444444") +
@@ -461,7 +492,7 @@ figure11 <- ggplot(setup_ranks, aes(x = pell)) +
 figure11
 ggsave(file.path(fig_dir, "fig11_median_ranks_setups.png"), figure11, width = 12, height = 5, dpi = 300)
 
-# --- 9c. who is in each quarter of the ranking, before and after ---
+# Make-up of each quarter of the ranking by Pell group, before and after adjusting
 composition <- bind_rows(
   data.frame(pell = main_ranks$pell, type = "Raw ranking",
              quarter = cut(main_ranks$raw,      c(0,25,50,75,100), labels = band_labels, include.lowest = TRUE)),
@@ -475,6 +506,7 @@ composition$type <- factor(composition$type, levels = c("Raw ranking", "Adjusted
 composition
 write_csv(composition, file.path(out_dir, "table10_composition.csv"))
 
+# Figure 12: the same quarter make-up as stacked bars
 figure12 <- ggplot(composition, aes(x = quarter, y = share, fill = pell)) +
   geom_col(width = 0.75) +
   scale_fill_manual(values = pell_colors) +

@@ -1,0 +1,60 @@
+---
+title: "Group 12: Earnings ranking sensitivity"
+format: pdf
+execute:
+  echo: false
+---
+
+```{r}
+#| include: false
+stopifnot(as.integer(readLines("output/bootstrap_B.txt")) >= 5000)
+```
+
+## Research question
+
+Do raw-to-adjusted earnings ranking changes differ across institutions with different Pell Grant shares, and how sensitive are these differences to the adjustment model?
+
+## Data and methods
+
+The College Scorecard institution file is restricted to public and private nonprofit predominantly bachelor's institutions with complete earnings, Pell and selected field shares. The unit is an institution. Earnings are median earnings of working federally aided former students ten years after entry, not necessarily graduates. Pell share is a proxy for socioeconomic composition. The baseline uses sector and six fields; the expanded model adds engineering and computer science. Adjusted percentiles rank OLS residuals, with average ranks for ties. Pell tercile cutoffs are fixed across models and bootstrap draws. SAT comparisons use the same SAT-reporting sample. Bootstrap intervals resample institutions and refit and rerank; they are pointwise exploratory intervals, not simultaneous or design-based population inference.
+
+## Results
+
+```{r}
+#| label: tbl-models
+#| tbl-cap: "Model sensitivity (movement in percentile points)"
+knitr::kable(read.csv('output/models.csv'),digits=3)
+```
+
+```{r}
+#| label: tbl-groups
+#| tbl-cap: "Median ranks and movements by Pell group"
+knitr::kable(read.csv('output/groups.csv'),digits=2)
+```
+
+![Median adjusted ranks by model](figures/ranks.png)
+
+```{r}
+#| label: tbl-bootstrap
+#| tbl-cap: "Pointwise 95% bootstrap intervals for expanded model"
+b <- read.csv('output/bootstrap.csv'); knitr::kable(subset(b,model=='Expanded'),digits=2)
+```
+
+```{r}
+#| label: tbl-bands
+#| tbl-cap: "Expanded model by starting-rank band"
+knitr::kable(read.csv('output/rank_bands.csv'),digits=2)
+```
+
+## Diagnostics
+
+![Expanded model regression diagnostics](figures/diagnostics.png)
+
+```{r}
+knitr::kable(read.csv('output/diagnostics.csv'),digits=5)
+knitr::kable(read.csv('output/vif.csv'),digits=2)
+```
+
+## Discussion
+
+The baseline and expanded field models leave a substantial median rank gap across Pell groups. Adding SAT changes the pattern within the reporting sample, but SAT missingness is selective and the comparison is descriptive. Residual ranks are model-dependent benchmarks, not causal measures of college quality. Starting rank mechanically constrains movement. Field shares and earnings may describe different cohorts. The bootstrap assumes exchangeable institutions and the comparisons are exploratory. The literature review and final interpretation should be integrated from the existing milestone report after local verification.

@@ -1,0 +1,37 @@
+# Run from this directory: Rscript final_analysis.R
+library(dplyr)
+library(ggplot2)
+library(lmtest)
+library(sandwich)
+library(car)
+dir.create('output',showWarnings=FALSE); dir.create('figures',showWarnings=FALSE)
+d <- read.csv('data/processed/colleges.csv')
+f6 <- c('PCIP52','PCIP51','PCIP42','PCIP26','PCIP13','PCIP50'); f8 <- c(f6,'PCIP14','PCIP11')
+stopifnot(nrow(d)==1660,!anyDuplicated(d$UNITID),all(d$PCTPELL>=0 & d$PCTPELL<=1))
+cuts <- quantile(d$PCTPELL,c(1/3,2/3)); labs <- c('Low','Middle','High')
+rank_pct <- function(x) 100*(rank(x,ties.method='average')-1)/(length(x)-1)
+form <- function(fields,log=FALSE) reformulate(c('factor(CONTROL)',fields),if(log) 'log(MD_EARN_WNE_P10)' else 'MD_EARN_WNE_P10')
+sat <- subset(d,is.finite(SAT_AVG)&SAT_AVG>0)
+models <- list(Baseline=list(d,form(f6)),Expanded=list(d,form(f8)),Log=list(d,form(f8,TRUE)),SAT_subset=list(sat,form(f8)),SAT_added=list(sat,form(c(f8,'SAT_AVG'))),Pell_added=list(d,form(c(f8,'PCTPELL'))))
+run <- function(dat,f) {
+ fit <- lm(f,dat,na.action=na.fail); raw <- rank_pct(dat$MD_EARN_WNE_P10); adj <- rank_pct(residuals(fit)); z <- data.frame(UNITID=dat$UNITID,pell=cut(dat$PCTPELL,c(-Inf,cuts,Inf),labels=labs),raw=raw,adjusted=adj,shift=adj-raw,band=cut(raw,c(0,25,50,75,100),include.lowest=TRUE)); list(fit=fit,z=z)
+}
+contrast <- function(z) {
+ a <- function(g) median(abs(z$shift[z$pell==g])); s <- function(g) median(z$shift[z$pell==g]); u <- function(g) 100*mean(z$shift[z$pell==g]>=10); b <- function(g) median(abs(z$shift[z$pell==g & z$raw<=25])); c(abs_middle_low=a('Middle')-a('Low'),abs_high_low=a('High')-a('Low'),signed_high_low=s('High')-s('Low'),up_high_low=u('High')-u('Low'),bottom_low_high=b('Low')-b('High'),median_rank_gap=median(z$adjusted[z$pell=='Low'])-median(z$adjusted[z$pell=='High']))
+}
+fits <- lapply(models,function(m) run(m[[1]],m[[2]]))
+summary_table <- bind_rows(lapply(names(fits),function(n){x<-fits[[n]]; data.frame(model=n,N=nrow(x$z),R2=summary(x$fit)$r.squared,adjusted_R2=summary(x$fit)$adj.r.squared,spearman=cor(x$z$raw,x$z$adjusted,method='spearman'),move10=100*mean(abs(x$z$shift)>=10))}))
+groups <- bind_rows(lapply(names(fits),function(n) fits[[n]]$z |> group_by(pell) |> summarise(N=n(),raw=median(raw),adjusted=median(adjusted),signed=median(shift),absolute=median(abs(shift)),up10=100*mean(shift>=10),down10=100*mean(shift<=-10),.groups='drop') |> mutate(model=n,.before=1)))
+write.csv(summary_table,'output/models.csv',row.names=FALSE); write.csv(groups,'output/groups.csv',row.names=FALSE)
+write.csv(fits$Expanded$z,'output/institution_ranks.csv',row.names=FALSE)
+write.csv(fits$Expanded$z |> group_by(pell,band) |> summarise(N=n(),absolute=median(abs(shift)),signed=median(shift),.groups='drop'),'output/rank_bands.csv',row.names=FALSE)
+B <- as.integer(Sys.getenv('BOOT_B','5000')); stopifnot(B>=100)
+boot <- function(dat,f){set.seed(2026); draws <- replicate(B,contrast(run(dat[sample.int(nrow(dat),replace=TRUE),],f)$z)); est<-contrast(run(dat,f)$z); data.frame(comparison=names(est),estimate=unname(est),lower=apply(draws,1,quantile,.025),upper=apply(draws,1,quantile,.975))}
+intervals <- bind_rows(lapply(names(models),function(n) boot(models[[n]][[1]],models[[n]][[2]]) |> mutate(model=n,.before=1)))
+write.csv(intervals,'output/bootstrap.csv',row.names=FALSE)
+writeLines(as.character(B),'output/bootstrap_B.txt')
+fit <- fits$Expanded$fit; ct <- coeftest(fit,vcov.=vcovHC(fit,type='HC2')); write.csv(as.data.frame(unclass(ct)),'output/coefficients_HC2.csv'); write.csv(data.frame(term=names(vif(fit)),VIF=as.numeric(vif(fit))),'output/vif.csv',row.names=FALSE)
+write.csv(data.frame(BP=unname(bptest(fit)$statistic),p=bptest(fit)$p.value,max_cook=max(cooks.distance(fit))),'output/diagnostics.csv',row.names=FALSE)
+png('figures/diagnostics.png',width=1500,height=1200,res=150); par(mfrow=c(2,2)); plot(fit); dev.off()
+p <- ggplot(groups |> filter(model %in% c('Expanded','SAT_subset','SAT_added')),aes(pell,adjusted,fill=model))+geom_col(position='dodge')+labs(x='Pell group',y='Median adjusted percentile',fill='Model')+theme_minimal(); ggsave('figures/ranks.png',p,width=8,height=5,dpi=300)
+writeLines(capture.output(sessionInfo()),'output/sessionInfo.txt')

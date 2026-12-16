@@ -1,0 +1,99 @@
+---
+title: "Do changes in college earnings rankings differ across Pell Grant groups?"
+subtitle: "Programming for Business Analytics | Milestone 5 | Group 12"
+format:
+  pdf:
+    geometry: margin=1in
+    fontsize: 11pt
+execute:
+  echo: false
+  warning: false
+---
+
+```{r}
+#| include: false
+stopifnot(as.integer(readLines("output/bootstrap_B.txt")) >= 5000)
+m <- read.csv("output/models.csv")
+g <- read.csv("output/groups.csv")
+b <- read.csv("output/bootstrap.csv")
+d <- read.csv("data/processed/colleges.csv")
+getm <- function(id,col) m[m$model==id,col]
+gap <- function(id,col) { z <- subset(g,model==id); z[z$pell=="Low",col]-z[z$pell=="High",col] }
+f <- function(x) sprintf("%.1f",x)
+```
+
+## 1. Introduction
+
+Reported earnings rankings reflect both institutional characteristics and the populations colleges serve. We ask whether the direction and magnitude of changes from raw to regression-adjusted earnings rankings differ across colleges with low, middle and high Pell Grant shares. We also ask whether those differences depend on the benchmark used to predict earnings. This is a descriptive study, not an estimate of the causal effect of attending a college.
+
+## 2. Earlier studies and contribution
+
+Dale and Krueger (2002) show why student selection complicates interpretation of earnings differences by college selectivity. Mabel, Libassi and Hurwitz (2020) and Rothwell (2015) motivate adjusting institutional earnings comparisons for observable characteristics. Chetty et al. (2020) document socioeconomic sorting across colleges, while Delisle (2017) cautions that Pell receipt is an imperfect proxy for low-income enrollment. Our extension compares the magnitude and direction of rank shifts across Pell groups, considers starting rank, and separates SAT sample restriction from the effect of adding SAT to the benchmark. We expect field composition to matter for earnings and SAT adjustment to reduce the low-Pell ranking advantage because preparation and selectivity are associated with socioeconomic composition. These are retrospective motivations for sensitivity analyses, not preregistered hypotheses.
+
+## 3. Data
+
+We use the institution-level College Scorecard file supplied by the team (identified in the original milestone as the June 10, 2026 release; release metadata should be confirmed). We retain public and private nonprofit predominantly bachelor's institutions with complete earnings, Pell and selected field shares. The unit is an institution; each receives equal weight. Median earnings ten years after entry cover federally aided former students who are working and no longer enrolled, not necessarily graduates. Pell share is the proportion of undergraduates receiving Pell Grants. Field shares describe awards and need not match the earnings cohort. The release combines reporting years and cohorts.
+
+```{r}
+#| label: tbl-data
+#| tbl-cap: "Sample characteristics by Pell group"
+cuts <- quantile(d$PCTPELL,c(1/3,2/3))
+d$pell <- cut(d$PCTPELL,c(-Inf,cuts,Inf),labels=c("Low","Middle","High"))
+knitr::kable(do.call(rbind,lapply(split(d,d$pell),function(z) data.frame(N=nrow(z),Pell_pct=100*mean(z$PCTPELL),Median_earnings=median(z$MD_EARN_WNE_P10),SAT_available_pct=100*mean(is.finite(z$SAT_AVG)&z$SAT_AVG>0)))),digits=1)
+```
+
+## 4. Methods
+
+We preserve the original six-field model (sector, business, health, psychology, biology, education and visual arts). The expanded specification adds engineering and computer science because of their relevance to earnings. The latter is a sensitivity specification chosen after the initial milestone, not a preregistered model. We rank observed earnings and OLS residuals separately within each sample, using average ranks for ties and scaling ranks from 0 to 100. Signed change is adjusted minus raw percentile; absolute change measures magnitude. Pell tercile thresholds from the full sample remain fixed. We compare medians and shares moving at least ten percentile points, and stratify by starting rank quartiles to partially address bounded movement. We refit the model on SAT-reporting institutions before adding SAT, and separately add Pell to the full sample as a diagnostic. Log earnings provide an alternative outcome scale. HC2 standard errors address heteroskedasticity in coefficient inference; VIF and residual plots assess model adequacy. The bootstrap resamples institutions with replacement, refits and reranks in each of 5,000 or more draws. Intervals are pointwise and exploratory, assuming exchangeable institutions; they are not design-based population intervals.
+
+## 5. Results
+
+The headline finding is that field adjustment changes individual rankings but leaves a substantial socioeconomic ranking gap. In the original model, `r f(getm("Baseline","move10"))`% move at least ten percentile points; in the expanded model this is `r f(getm("Expanded","move10"))`%. The low-minus-high Pell median rank gap is `r f(gap("Expanded","raw"))` points before and `r f(gap("Expanded","adjusted"))` after expanded adjustment.
+
+```{r}
+#| label: tbl-models
+#| tbl-cap: "Ranking sensitivity across models"
+knitr::kable(m[,c("model","N","R2","spearman","move10")],digits=3)
+```
+
+R-squared describes in-sample fit, not institutional quality. Log-scale R-squared is not directly comparable to dollar-scale R-squared. Rank correlations and movement percentages describe the extent of reordering.
+
+```{r}
+#| label: tbl-groups
+#| tbl-cap: "Rank changes by Pell group in the original and expanded models"
+knitr::kable(subset(g,model %in% c("Baseline","Expanded"))[,c("model","pell","N","raw","adjusted","signed","absolute","up10","down10")],digits=2)
+```
+
+The group medians distinguish systematic direction from volatility. Starting positions differ across groups, so unconditional movement contrasts cannot be attributed solely to Pell composition.
+
+```{r}
+#| label: tbl-ci
+#| tbl-cap: "Exploratory expanded-model bootstrap contrasts"
+knitr::kable(subset(b,model=="Expanded")[,c("comparison","estimate","lower","upper")],digits=2)
+```
+
+Intervals including zero are inconclusive, not proof of equality. These comparisons are exploratory and unadjusted for multiplicity. The detailed results document reports starting-rank bands and diagnostics.
+
+![Median adjusted rank across specifications.](figures/ranks.png)
+
+Within the same SAT-reporting sample, the low-minus-high Pell median adjusted rank gap changes from `r f(gap("SAT_subset","adjusted"))` to `r f(gap("SAT_added","adjusted"))` points after adding SAT. This is a model-dependent comparison, not evidence that SAT causally explains the disparity. SAT availability differs across Pell groups, limiting generalization.
+
+## 6. Discussion and limitations
+
+The findings suggest that the interpretation of earnings rankings depends on the characteristics used to construct expected earnings. Field adjustment addresses differences in academic offerings, while SAT adjustment additionally reflects preparation and selectivity. Pell adjustment changes the benchmark itself and is not an independent test of whether socioeconomic disparities exist. Residual rankings are not measures of causal value added. Local labor markets, student selection, cohort differences, missingness, and unmeasured characteristics remain limitations. Starting-rank bands only partially address mechanical bounds. Future work could compare alternative field groupings, earnings horizons and common-support samples. The accompanying results document and code provide the full diagnostic and sensitivity evidence.
+
+## References
+
+Dale, S. B., & Krueger, A. B. (2002). Estimating the payoff to attending a more selective college: An application of selection on observables and unobservables. Quarterly Journal of Economics, 117(4), 1491–1527.
+https://doi.org/10.1162/003355302320935089
+Mabel, Z., Libassi, C. J., & Hurwitz, M. (2020). The value of using early-career earnings data in the College
+Scorecard to guide college choices. Economics of Education Review, 75, 101958. https://doi.org/10.1016/j.econedurev.2020.101958
+Chetty, R., Friedman, J. N., Saez, E., Turner, N., & Yagan, D. (2020). Income segregation and intergenerational mobility across colleges in the United States. Quarterly Journal of Economics, 135(3), 1567–1633.
+https://doi.org/10.1093/qje/qjaa005
+Delisle, J. (2017). The Pell Grant proxy: A ubiquitous but flawed measure of low-income student enrollment.
+Brookings Instituion. https://www.brookings.edu/articles/the-pell-grant-proxy-a-ubiquitous-but-flawed-measureof-low-income-student-enrollment/
+Rothwell, J. (2015). Using earnings data to rank colleges: A value-added approach updated with College Scorecard
+data. Brookings Institution. https://www.brookings.edu/articles/using-earnings-data-to-rank-colleges-a-valueadded-approach-updated-with-college-scorecard-data/
+U.S. Department of Education. (2026). College Scorecard: Institution-level data and technical documentation.
+https://collegescorecard.ed.gov/data/
+

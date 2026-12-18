@@ -127,70 +127,308 @@ The analysis uses `r readLines('output/bootstrap_B.txt')` institution-level boot
 
 The expanded OLS model is assessed with several advanced checks. The variance inflation factor (VIF) shows whether predictors overlap so strongly that the coefficient of one cannot be separated from the others; values below about 5 are usually considered unproblematic. The studentized Breusch--Pagan test examines whether the spread of the residuals is the same for all institutions, and a small p-value indicates that it is not (heteroskedasticity). Cook's distance measures how strongly a single institution changes the fitted model. Residual plots show whether the residuals follow a pattern. HC2 standard errors are an alternative way of computing standard errors that remains valid when the spread of the residuals differs between institutions, and they account for heteroskedasticity in coefficient inference without changing fitted values or ranks. They do not repair omitted-variable bias or functional-form problems. In-sample fit is appropriate for describing the selected benchmark, not evidence of predictive validity on new institutions.
 
-## Results (TO BE ADJUSTED)
+## Results
 
 ### Headline result: substantial reordering, persistent socioeconomic gap
 
-The expanded benchmark moves `r f(getm('Expanded','move10'))`% of institutions (approximately `r round(getm('Expanded','N')*getm('Expanded','move10')/100)` colleges) by at least ten percentile points. Yet the low-minus-high Pell median rank gap decreases only from `r f(gap('Expanded','raw'))` to `r f(gap('Expanded','adjusted'))` points. The six-field and log specifications likewise leave a large gap. Thus, substantial individual reordering does not imply convergence of socioeconomic groups.
+In the main eight-field model, adjusting for institutional sector and eight academic fields moves `r f(getm('Expanded','move10'))`% of institutions (about `r round(getm('Expanded','N')*getm('Expanded','move10')/100)` out of 1,660 colleges) by at least ten percentile points. Put simply, many individual colleges change places substantially. Yet the typical gap between low-Pell and high-Pell colleges barely shrinks: low-Pell colleges sit `r f(gap('Expanded','raw'))` percentile points ahead of high-Pell colleges in raw earnings and still sit `r f(gap('Expanded','adjusted'))` points ahead after adjustment. The six-field and log-earnings models show the same pattern. Reordering individual colleges does not close the broader socioeconomic gap between groups.
 
 ```{r}
 #| label: tbl-models
-#| tbl-cap: "Overall ranking sensitivity by benchmark."
-z <- m[match(ids,m$model),]; knitr::kable(data.frame(Model=lab(z$model),N=z$N,`R squared`=z$R2,Spearman=z$spearman,`Move >=10 (%)`=z$move10,check.names=FALSE),digits=c(0,0,3,3,2),row.names=FALSE)
+#| tbl-cap: "Overall ranking sensitivity across six benchmark specifications. R² measures the share of earnings variation explained (log-scale R² is not directly comparable to dollar-scale R²). Spearman r compares raw and adjusted rank orders (1 = identical). Move 10+ pp (%) is the share of institutions shifting by at least ten percentile points in either direction."
+z <- m[match(ids, m$model), ]
+knitr::kable(
+  data.frame(
+    Model = lab(z$model),
+    N = z$N,
+    `R²` = z$R2,
+    `Spearman r` = z$spearman,
+    `Move 10+ pp (%)` = z$move10,
+    check.names = FALSE
+  ),
+  digits = c(0, 0, 3, 3, 2),
+  row.names = FALSE
+)
 ```
 
-@tbl-models shows that adding engineering and computer science increases in-sample fit and lowers raw-to-adjusted rank correlation. Even a relatively high rank correlation can coexist with meaningful changes for many colleges. Log-scale R squared is not directly comparable with dollar-scale R squared. SAT-added and Pell-added models are alternative benchmarks, not automatically better rankings because their fit is higher.
+@tbl-models shows a clear trade-off across benchmarks: adding engineering and computer science more than doubles the share of earnings variation explained compared with six fields (`r sprintf('%.3f', getm('Baseline','R2'))` to `r sprintf('%.3f', getm('Expanded','R2'))`) and increases the share of colleges moving ten or more points from `r f(getm('Baseline','move10'))`% to `r f(getm('Expanded','move10'))`%. Still, a relatively high rank correlation (`r sprintf('%.3f', getm('Expanded','spearman'))`) can coexist with large shifts for hundreds of individual schools. Higher R² means the benchmark removes more variation; it does not automatically mean the resulting ranking is fairer or better.
 
 ```{r}
 #| label: fig-gap
-#| fig-cap: "Low-minus-high Pell median rank gaps before and after adjustment. Positive values favor low-Pell institutions in rank terms. SAT models use the same restricted sample."
-#| fig-width: 7
-#| fig-height: 4.4
-q <- data.frame(Model=factor(rep(labels,each=2),levels=rev(labels)),Type=rep(c('Raw','Adjusted'),6),Gap=as.vector(sapply(ids,function(i)c(gap(i,'raw'),gap(i,'adjusted')))))
-ggplot2::ggplot(q,ggplot2::aes(Model,Gap,fill=Type))+ggplot2::geom_col(position='dodge')+ggplot2::coord_flip()+ggplot2::geom_hline(yintercept=0,colour='grey35')+ggplot2::scale_fill_manual(values=c(Raw='#9AA6B2',Adjusted='#24577A'))+ggplot2::labs(x=NULL,y='Median rank gap (percentile points)',fill=NULL)+ggplot2::theme_minimal()+ggplot2::theme(legend.position='bottom')
+#| fig-cap: "Low-minus-high Pell median rank gaps before (grey) and after (blue) adjustment across all six benchmarks. Positive values mean low-Pell colleges hold a higher median rank; values below zero mean high-Pell colleges hold a higher median rank. SAT sample and Add SAT use the identical 988-college subset; all other models use all 1,660 colleges. Descriptive comparisons only; not causal value added."
+#| fig-width: 7.4
+#| fig-height: 4.5
+#| message: false
+dir.create("figures", showWarnings = FALSE)
+q <- data.frame(
+  Model = factor(rep(labels, each = 2), levels = rev(labels)),
+  Type = factor(rep(c("Raw", "Adjusted"), 6), levels = c("Raw", "Adjusted")),
+  Gap = as.vector(sapply(ids, function(i) c(gap(i, "raw"), gap(i, "adjusted"))))
+)
+p_gap <- ggplot2::ggplot(q, ggplot2::aes(x = Model, y = Gap, fill = Type)) +
+  ggplot2::geom_col(position = ggplot2::position_dodge(width = 0.78), width = 0.72) +
+  ggplot2::geom_hline(yintercept = 0, colour = "grey30", linewidth = 0.6) +
+  ggplot2::geom_text(
+    ggplot2::aes(
+      label = sprintf("%.1f", Gap),
+      hjust = ifelse(Gap >= 0, -0.15, 1.15)
+    ),
+    position = ggplot2::position_dodge(width = 0.78),
+    size = 3.0, colour = "grey20"
+  ) +
+  ggplot2::coord_flip(clip = "off") +
+  ggplot2::scale_y_continuous(limits = c(-20, 60), breaks = seq(-20, 60, 20)) +
+  ggplot2::scale_fill_manual(values = c(Raw = "#9AA6B2", Adjusted = "#24577A")) +
+  ggplot2::labs(
+    title = "Socioeconomic rank gap before and after adjustment",
+    subtitle = "Low-Pell minus high-Pell median percentile rank (positive = low-Pell ahead)",
+    x = NULL,
+    y = "Median rank gap (percentile points)",
+    fill = NULL
+  ) +
+  ggplot2::theme_minimal(base_size = 11) +
+  ggplot2::theme(
+    legend.position = "bottom",
+    plot.title = ggplot2::element_text(face = "bold"),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.background = ggplot2::element_rect(fill = "white", colour = NA),
+    plot.margin = ggplot2::margin(10, 18, 10, 10)
+  )
+p_gap
+ggplot2::ggsave("figures/fig_results_gap.png", p_gap, width = 7.4, height = 4.5, dpi = 300, bg = "white")
 ```
 
-@fig-gap emphasizes that the field-only adjustments leave the low-Pell median advantage largely intact. The SAT and Pell specifications change the meaning of expected earnings and yield markedly different group comparisons.
+@fig-gap makes the central story visible at a glance: adjusting only for fields (in dollars or logs) leaves the low-Pell median advantage largely untouched, between roughly 44 and 46 percentile points. Only when student preparation (SAT) or socioeconomic composition (Pell share) is added directly to the benchmark does the bar drop below zero.
+
+```{r}
+#| label: fig-median-ranks
+#| fig-cap: "Median raw percentile rank (grey dot) and median adjusted percentile rank (colored dot) for each Pell group across all six benchmarks. Connecting lines show how far each group's middle institution moves between raw and adjusted rankings. Field-only models leave the three groups widely separated; Add SAT and Add Pell move all groups toward the center or invert the order. Descriptive only; SAT models cover n = 988 reporting colleges."
+#| fig-width: 8.6
+#| fig-height: 5.2
+#| message: false
+g_plot <- g
+g_plot$pell <- factor(g_plot$pell, levels = c("Low", "Middle", "High"))
+g_plot$model_label <- factor(lab(g_plot$model), levels = labels)
+pell_cols <- c(Low = "#24577A", Middle = "#7F8C8D", High = "#B64B44")
+
+p_ranks <- ggplot2::ggplot(g_plot, ggplot2::aes(x = pell)) +
+  ggplot2::geom_segment(
+    ggplot2::aes(xend = pell, y = raw, yend = adjusted),
+    colour = "grey35", linewidth = 0.85
+  ) +
+  ggplot2::geom_point(ggplot2::aes(y = raw), colour = "#9AA6B2", size = 2.8) +
+  ggplot2::geom_point(ggplot2::aes(y = adjusted, fill = pell),
+                      shape = 21, colour = "grey15", size = 3.2, stroke = 0.4) +
+  ggplot2::scale_fill_manual(values = pell_cols, guide = "none") +
+  ggplot2::scale_y_continuous(limits = c(10, 85), breaks = seq(20, 80, 20)) +
+  ggplot2::facet_wrap(~ model_label, nrow = 2) +
+  ggplot2::labs(
+    title = "Where each Pell group sits before and after adjustment",
+    subtitle = "Grey dot = raw median rank; colored dot = adjusted median rank; line connects raw to adjusted",
+    x = "Pell Grant share group",
+    y = "Median percentile rank (0-100)"
+  ) +
+  ggplot2::theme_minimal(base_size = 10.5) +
+  ggplot2::theme(
+    plot.title = ggplot2::element_text(face = "bold"),
+    strip.text = ggplot2::element_text(face = "bold"),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.background = ggplot2::element_rect(fill = "white", colour = NA)
+  )
+p_ranks
+ggplot2::ggsave("figures/fig_results_median_ranks.png", p_ranks, width = 8.6, height = 5.2, dpi = 300, bg = "white")
+```
+
+@fig-median-ranks complements @fig-gap by showing *where each group actually lands*, not just the gap between Low and High. In the three field-only specifications, high-Pell colleges remain near the 26th-28th percentile and low-Pell colleges remain near the 72nd. Once SAT is added on the 988-college subset, low-Pell colleges drop and high-Pell colleges climb so that all three groups converge near the middle of the distribution.
 
 ### Direction and magnitude across Pell groups
 
 ```{r}
 #| label: tbl-groups
-#| tbl-cap: "Expanded model: group median ranks and movements (percentile points); up/down are percentages moving at least ten points."
-z <- subset(g,model=='Expanded'); knitr::kable(z[,c('pell','N','raw','adjusted','signed','absolute','up10','down10')],col.names=c('Pell','N','Raw','Adj.','Signed','Abs.','Up (%)','Down (%)'),digits=2)
+#| tbl-cap: "Eight-field (expanded) model results by Pell group (N = 1,660). Raw, Adj., Signed (adjusted minus raw), and Abs. (absolute shift, ignoring direction) are group medians in percentile points. Up 10+ (%) and Down 10+ (%) show the share of institutions moving at least ten percentile points upward or downward."
+z <- subset(g, model == "Expanded")
+z$pell <- factor(z$pell, levels = c("Low", "Middle", "High"))
+z <- z[order(z$pell), ]
+knitr::kable(
+  z[, c("pell", "N", "raw", "adjusted", "signed", "absolute", "up10", "down10")],
+  col.names = c("Pell group", "N", "Raw", "Adj.", "Signed", "Abs.", "Up 10+ (%)", "Down 10+ (%)"),
+  digits = 2,
+  row.names = FALSE
+)
 ```
 
-@tbl-groups separates direction from magnitude. Middle-Pell institutions have the greatest median absolute movement in the expanded model. High-Pell institutions have a higher median signed change and a larger share moving upward by at least ten points than low-Pell institutions. This does not mean every high-Pell institution benefits, nor does it establish that Pell composition causes movement.
+@tbl-groups separates two different ideas: **which direction** colleges tend to move (signed shift) and **how far** they move regardless of direction (absolute shift). For typical direction, the median moves are modest across all three groups (`r f(z$signed[z$pell=="Low"])` for low-Pell, `r f(z$signed[z$pell=="Middle"])` for middle-Pell, and `r f(z$signed[z$pell=="High"])` points for high-Pell). Yet individual colleges still shift noticeably: `r f(z$up10[z$pell=="High"])`% of high-Pell colleges climb at least ten points compared with `r f(z$up10[z$pell=="Low"])`% of low-Pell colleges. In terms of total movement size, middle-Pell colleges move the farthest overall (`r f(z$absolute[z$pell=="Middle"])` points vs. `r f(z$absolute[z$pell=="Low"])` for low-Pell and `r f(z$absolute[z$pell=="High"])` for high-Pell). This does not mean every high-Pell college gains, nor does it show that Pell share causes rank changes.
 
 ```{r}
 #| label: tbl-contrasts
-#| tbl-cap: "Selected exploratory contrasts: estimate [pointwise 95% bootstrap interval]. Upward share differences are percentage points; other contrasts are percentile points."
-keys <- c('abs_middle_low','abs_high_low','signed_high_low','up_high_low','bottom_low_high','median_rank_gap')
-terms <- c('Absolute: middle - low','Absolute: high - low','Signed: high - low','Upward share: high - low','Bottom band absolute: low - high','Adjusted median rank: low - high')
-knitr::kable(data.frame(Contrast=terms,`Six fields`=sapply(keys,function(k)ci('Baseline',k)),`Eight fields`=sapply(keys,function(k)ci('Expanded',k)),`Log earnings`=sapply(keys,function(k)ci('Log',k)),check.names=FALSE),row.names=FALSE)
+#| tbl-cap: "Selected exploratory group contrasts across the three full-sample models (N = 1,660; 5,000 bootstrap draws). Values show estimate [pointwise 95% percentile bootstrap interval]. Upward share differences are in percentage points (pp); all other rows are in percentile points. An interval containing zero is inconclusive rather than proof of no difference."
+keys <- c("abs_middle_low", "abs_high_low", "signed_high_low", "up_high_low", "bottom_low_high", "median_rank_gap")
+terms <- c(
+  "Abs. shift: middle - low",
+  "Abs. shift: high - low",
+  "Signed shift: high - low",
+  "Up 10+ pp share: high - low (pp)",
+  "Bottom quarter abs.: low - high",
+  "Adjusted median rank: low - high"
+)
+knitr::kable(
+  data.frame(
+    Contrast = terms,
+    `Six fields` = sapply(keys, function(k) ci("Baseline", k)),
+    `Eight fields` = sapply(keys, function(k) ci("Expanded", k)),
+    `Log earnings` = sapply(keys, function(k) ci("Log", k)),
+    check.names = FALSE
+  ),
+  row.names = FALSE
+)
 ```
 
-@tbl-contrasts shows the middle-minus-low absolute movement contrast remains positive with intervals excluding zero across all three full-sample specifications. By contrast, high-minus-low absolute movement is not consistently distinguishable from zero. The expanded model's positive signed and upward-share contrasts are not reproduced with intervals excluding zero under log earnings. The bottom-band contrast is also specification-sensitive. These mixed findings are important: the evidence supports differential ranking sensitivity, but not a universal high-Pell advantage from adjustment. An interval containing zero is inconclusive, not proof of equality. Multiple exploratory comparisons increase the chance of false-positive findings.
+```{r}
+#| label: fig-bootstrap-forest
+#| fig-cap: "Point estimates and 95% pointwise bootstrap intervals (5,000 draws) for the six exploratory contrasts in @tbl-contrasts across full-sample specifications (N = 1,660). Dashed vertical line marks zero (no difference). Only the middle-minus-low absolute movement gap and the persistent low-minus-high adjusted rank gap stay clearly away from zero in all three models."
+#| fig-width: 8.8
+#| fig-height: 5.0
+#| message: false
+b_plot <- subset(b, model %in% c("Baseline", "Expanded", "Log") & comparison %in% keys)
+b_plot$model_label <- factor(lab(b_plot$model), levels = c("Log earnings", "Eight fields", "Six fields"))
+b_plot$comp_label <- factor(terms[match(b_plot$comparison, keys)], levels = terms)
+mod_cols <- c("Six fields" = "#9AA6B2", "Eight fields" = "#24577A", "Log earnings" = "#B64B44")
 
-Within starting-rank bands (see @tbl-bands), middle-Pell institutions do not consistently have the largest median absolute movement. In the 25--50 band, low-Pell institutions move 14.41 points versus 11.33 for middle-Pell institutions. This suggests starting-rank composition may contribute to the overall contrast; the stratification does not quantify that contribution or establish an independent Pell effect.
+p_forest <- ggplot2::ggplot(b_plot, ggplot2::aes(x = estimate, y = model_label, colour = model_label)) +
+  ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey40") +
+  ggplot2::geom_segment(ggplot2::aes(x = lower, xend = upper, yend = model_label), linewidth = 0.8) +
+  ggplot2::geom_point(size = 2.4) +
+  ggplot2::facet_wrap(~ comp_label, scales = "free_x", ncol = 2) +
+  ggplot2::scale_colour_manual(values = mod_cols, guide = "none") +
+  ggplot2::labs(
+    title = "Which group differences hold across full-sample models?",
+    subtitle = "Dots show estimates; horizontal bars show 95% pointwise bootstrap intervals (B = 5,000)",
+    x = "Group difference (percentile points or percentage points)",
+    y = NULL
+  ) +
+  ggplot2::theme_minimal(base_size = 10) +
+  ggplot2::theme(
+    plot.title = ggplot2::element_text(face = "bold"),
+    strip.text = ggplot2::element_text(face = "bold", size = 9),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.background = ggplot2::element_rect(fill = "white", colour = NA)
+  )
+p_forest
+ggplot2::ggsave("figures/fig_results_bootstrap_forest.png", p_forest, width = 8.8, height = 5.0, dpi = 300, bg = "white")
+```
+
+@tbl-contrasts and @fig-bootstrap-forest show which findings are robust and which depend on model choice. Across all three full-sample models, **middle-Pell colleges consistently move farther than low-Pell colleges** (intervals stay above zero in every row), and **the low-minus-high median rank gap remains large** (roughly 44-46 points). By contrast, high-minus-low absolute movement crosses zero in the eight-field and log models. The small upward tilt favoring high-Pell colleges (signed shift and share moving up 10+ points) holds clearly in the eight-field model, but fades when earnings are measured on a log scale. Because these intervals include zero in some specifications, they are inconclusive rather than proof of equality, and testing multiple exploratory comparisons increases the risk of chance findings.
+
+```{r}
+#| label: fig-shift-vs-start
+#| fig-cap: "Rank shift (adjusted minus raw percentile rank) plotted against starting raw rank in the eight-field main model (N = 1,660), split by Pell group. Each dot is one institution; solid black curve is a smooth trend; dashed line marks zero (no change). Colleges starting near 0 cannot drop much further and those near 100 cannot rise much further, illustrating mechanical floor and ceiling limits."
+#| fig-width: 8.8
+#| fig-height: 3.9
+#| message: false
+rank_pct <- function(x) 100 * (rank(x, ties.method = "average") - 1) / (length(x) - 1)
+exp_fit <- lm(
+  MD_EARN_WNE_P10 ~ factor(CONTROL) + PCIP52 + PCIP51 + PCIP42 +
+    PCIP26 + PCIP13 + PCIP50 + PCIP14 + PCIP11,
+  data = d
+)
+shift_df <- data.frame(
+  pell = factor(d$pell, levels = c("Low", "Middle", "High")),
+  raw = rank_pct(d$MD_EARN_WNE_P10),
+  adjusted = rank_pct(residuals(exp_fit))
+)
+shift_df$shift <- shift_df$adjusted - shift_df$raw
+
+p_start <- ggplot2::ggplot(shift_df, ggplot2::aes(x = raw, y = shift, colour = pell)) +
+  ggplot2::geom_point(alpha = 0.35, size = 1.0) +
+  ggplot2::geom_hline(yintercept = 0, linetype = "dashed", colour = "grey35") +
+  ggplot2::geom_smooth(method = "loess", formula = y ~ x, se = FALSE,
+                       colour = "grey10", linewidth = 0.75) +
+  ggplot2::facet_wrap(~ pell) +
+  ggplot2::scale_colour_manual(values = pell_cols, guide = "none") +
+  ggplot2::labs(
+    title = "Rank shift by starting position (eight-field model)",
+    subtitle = "Floor and ceiling limits narrow movement at both ends; middle ranks shift most widely",
+    x = "Starting (raw) percentile rank",
+    y = "Rank shift (percentile points)"
+  ) +
+  ggplot2::theme_minimal(base_size = 10.5) +
+  ggplot2::theme(
+    plot.title = ggplot2::element_text(face = "bold"),
+    strip.text = ggplot2::element_text(face = "bold"),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.background = ggplot2::element_rect(fill = "white", colour = NA)
+  )
+p_start
+ggplot2::ggsave("figures/fig_results_shift_vs_start.png", p_start, width = 8.8, height = 3.9, dpi = 300, bg = "white")
+```
+
+```{r}
+#| label: fig-rank-bands
+#| fig-cap: "Median absolute rank shift within each starting-rank quarter in the eight-field model (N = 1,660; exact counts and signed medians in @tbl-bands). Bar labels show median absolute shifts. In the 25-50 quarter, low-Pell colleges move more than middle-Pell colleges, suggesting that starting position partly shapes the overall movement differences."
+#| fig-width: 7.8
+#| fig-height: 4.3
+#| message: false
+rb <- read.csv("output/rank_bands.csv")
+rb$pell <- factor(rb$pell, levels = c("Low", "Middle", "High"))
+rb$band <- factor(rb$band, levels = c("[0,25]", "(25,50]", "(50,75]", "(75,100]"))
+
+p_bands <- ggplot2::ggplot(rb, ggplot2::aes(x = band, y = absolute, fill = pell)) +
+  ggplot2::geom_col(position = ggplot2::position_dodge(width = 0.78), width = 0.72) +
+  ggplot2::geom_text(
+    ggplot2::aes(label = sprintf("%.1f", absolute)),
+    position = ggplot2::position_dodge(width = 0.78),
+    vjust = -0.35, size = 2.9, colour = "grey20"
+  ) +
+  ggplot2::scale_y_continuous(limits = c(0, 17.5)) +
+  ggplot2::scale_fill_manual(values = pell_cols) +
+  ggplot2::labs(
+    title = "Absolute rank movement inside similar starting-rank quarters",
+    subtitle = "Eight-field model (N = 1,660); note small cells for Low [0,25] (n = 40) and High (75,100] (n = 40)",
+    x = "Starting (raw) percentile rank band",
+    y = "Median absolute shift (percentile points)",
+    fill = "Pell group"
+  ) +
+  ggplot2::theme_minimal(base_size = 10.5) +
+  ggplot2::theme(
+    legend.position = "bottom",
+    plot.title = ggplot2::element_text(face = "bold"),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.background = ggplot2::element_rect(fill = "white", colour = NA)
+  )
+p_bands
+ggplot2::ggsave("figures/fig_results_rank_bands.png", p_bands, width = 7.8, height = 4.3, dpi = 300, bg = "white")
+```
+
+@fig-shift-vs-start and @fig-rank-bands explain *why* starting position matters. Nearly half of high-Pell colleges begin in the bottom quarter (`[0,25]`, where there is little room to fall), while nearly half of low-Pell colleges begin in the top quarter (`(75,100]`, where there is little room to climb). Once we compare colleges that begin in the same starting quarter (see exact numbers in @tbl-bands), middle-Pell colleges no longer consistently move the farthest: in the `(25,50]` band, low-Pell colleges move `r f(rb$absolute[rb$pell=="Low" & rb$band=="(25,50]"])` points versus `r f(rb$absolute[rb$pell=="Middle" & rb$band=="(25,50]"])` for middle-Pell colleges. In plain words, part of the overall group difference reflects *where colleges start on the ladder*, although band stratification alone does not isolate an independent Pell effect.
 
 ### SAT and Pell sensitivity
 
-Within the same 988 institutions, adding SAT changes the adjusted low-minus-high median gap from `r f(gap('SAT_subset','adjusted'))` to `r f(gap('SAT_added','adjusted'))` points, a descriptive reduction of `r f(gap('SAT_subset','adjusted')-gap('SAT_added','adjusted'))` points. The respective pointwise intervals are `r ci('SAT_subset','median_rank_gap')` and `r ci('SAT_added','median_rank_gap')` (estimate followed by interval). The latter includes zero, so the apparent reversal is not established as a population reversal. The paired bootstrap directly estimates the signed gap reduction at `r f(ps$gap_reduction)` points (pointwise 95% CI [`r f(ps$lower_95)`, `r f(ps$upper_95)`]). This supports a difference between benchmarks under the resampling assumptions, not a causal SAT effect. The signed reduction crosses zero in the point estimates of the gaps; it is not the reduction in their absolute magnitudes.
+Comparing the exact same 988 colleges that report SAT scores separates *who is in the sample* from *what the model controls for*. Before adding SAT, low-Pell colleges still lead high-Pell colleges by `r ci('SAT_subset','median_rank_gap')` percentile points (estimate [95% CI]). Once average SAT is added for those same 988 colleges, the gap shifts to `r ci('SAT_added','median_rank_gap')` points --- a **signed drop of `r f(ps$gap_reduction)` percentile points** (paired bootstrap 95% CI [`r f(ps$lower_95)`, `r f(ps$upper_95)`]).
 
-The comparison suggests that accounting for reported preparation/selectivity materially changes institutional benchmarks. However, SAT reporting is selective, SAT is associated with socioeconomic opportunity, and the result cannot be generalized to all 1,660 institutions. Directly adding Pell produces an adjusted median gap of `r f(gap('Pell_added','adjusted'))` points. This is expected to change the benchmark because the grouping variable is itself included in the regression; it does not independently establish fairness or discrimination.
+In plain terms, adding SAT clearly changes the benchmark: the paired interval sits far above zero, confirming that the 42-point drop is unlikely to be resampling noise within this 988-college subset. However, because the adjusted gap interval with SAT included still spans zero (`r ci('SAT_added','median_rank_gap')`), the data do not establish that high-Pell colleges definitively surpass low-Pell colleges in the broader population. Moreover, only 39.1% of high-Pell colleges report SAT scores (compared with 74.4% of low-Pell colleges; see @tbl-data), and SAT is closely tied to family socioeconomic resources --- so this finding reflects benchmark sensitivity inside a selective reporting subset, not a causal effect of SAT. Directly adding Pell share yields an adjusted gap of `r f(gap('Pell_added','adjusted'))` points, which happens largely by construction because the grouping variable itself enters the regression.
 
 ### Model diagnostics
 
-The expanded model's maximum VIF is `r f(max(v$VIF))`, below common screening thresholds of 5 or 10. This provides little indication of severe linear multicollinearity among included predictors, not proof that the model is correctly specified. The Breusch--Pagan statistic is `r f(dg$BP)` (p = `r format(dg$p,scientific=TRUE,digits=3)`), providing evidence against constant error variance. HC2 coefficient standard errors are therefore reported in the appendix. Maximum Cook's distance is `r f(dg$max_cook)`, above the heuristic 4/N screening threshold. The residual plots screen for unequal spread, tail departures and leverage; HC2 does not correct functional-form errors. The full sample remains primary because influence alone is not evidence of erroneous data.
+Standard regression checks assess whether a few technical issues distort the eight-field benchmark. First, the largest variance inflation factor (VIF) is `r f(max(v$VIF))` (well below common screening thresholds of 5 or 10), meaning the sector and field predictors do not overlap enough to cause serious multicollinearity. Second, the studentized Breusch-Pagan statistic is `r f(dg$BP)` (p = `r format(dg$p, scientific = TRUE, digits = 3)`), showing that residual spread is uneven across colleges (heteroskedasticity). For that reason, @tbl-coefficients reports heteroskedasticity-robust HC2 standard errors; note that this affects uncertainty around individual coefficients without altering predicted values or ranks. Third, the largest Cook's distance is `r f(dg$max_cook)` (above the heuristic 4/N rule of thumb, approximately `r sprintf('%.4f', 4/nrow(d))`), prompting a direct influence check after removing the most influential colleges. Visual diagnostic plots appear in the appendix.
 
 ```{r}
 #| label: tbl-influence
-#| tbl-cap: "Influence sensitivity: refitting and reranking after exclusions."
-knitr::kable(data.frame(Sample=c("Full sample","Exclude top 1","Exclude top 5"),N=inf$N,`Move (%)`=inf$move10,`Adjusted gap`=inf$adjusted_gap,`Middle-low absolute`=inf$abs_middle_low,check.names=FALSE),digits=2,row.names=FALSE)
+#| tbl-cap: "Influence sensitivity check for the eight-field model: refitting OLS and reranking colleges after dropping the top 1 and top 5 institutions by Cook's distance (full-sample Pell cutoffs held fixed). Descriptive stability checks rather than formal hypothesis tests."
+knitr::kable(
+  data.frame(
+    Sample = c("Full sample", "Exclude top 1", "Exclude top 5"),
+    N = inf$N,
+    `Move 10+ pp (%)` = inf$move10,
+    `Adj. gap (Low - High)` = inf$adjusted_gap,
+    `Middle - Low abs. shift` = inf$abs_middle_low,
+    check.names = FALSE
+  ),
+  digits = 2,
+  row.names = FALSE
+)
 ```
 
-@tbl-influence shows that the persistent gap and positive middle-minus-low movement contrast survive both exclusions. These are descriptive sensitivity checks, not separate significance tests. The expanded model associates a one-percentage-point higher engineering or computer science award share with approximately USD 673 or USD 473 higher fitted median earnings, respectively, holding sector and other included shares fixed. Because shares are compositional, these changes are relative to omitted fields, not individual returns to majors.
+@tbl-influence shows that a handful of unusual colleges do not drive the headline conclusions: even after removing the top 1 or top 5 influential schools, roughly 41-43% of colleges still move at least ten points, the low-minus-high gap remains around 43-44 points, and middle-Pell colleges still move farther than low-Pell colleges by roughly 3.3-3.4 points. Finally, looking at individual predictors in @tbl-coefficients, each one-percentage-point higher degree share in engineering or computer science is associated with roughly USD 673 or USD 473 higher fitted median earnings, respectively, holding sector and the other included fields fixed. Because degree shares sum to 100%, these comparisons are relative to omitted fields (such as math, physical sciences, or social sciences) and should not be read as individual graduates' returns to a major.
 
 ## Discussion
 

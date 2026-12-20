@@ -1,366 +1,73 @@
 ---
-title: "Pell share and adjusted college rankings: working notes on the analysis"
-format:
-  pdf:
-    toc: false
-    geometry: margin=1in
-    fig-pos: "H"
+title: "Group 12: Earnings ranking sensitivity"
+format: pdf
+execute:
+  echo: false
 ---
 
+```{r}
+#| include: false
+stopifnot(as.integer(readLines("output/bootstrap_B.txt")) >= 5000)
+ps <- read.csv("output/paired_sat_bootstrap.csv"); stopifnot(ps$B==5000)
+inf <- read.csv("output/influence_sensitivity.csv",row.names=1)
+labels <- c(Baseline="Six fields",Expanded="Eight fields",Log="Log earnings",SAT_subset="SAT sample",SAT_added="Add SAT",Pell_added="Add Pell")
+```
 
-# 1. Who the colleges are
+## Research question
 
-## Table 1: The three Pell groups before any ranking
+Do raw-to-adjusted earnings ranking changes differ across institutions with different Pell Grant shares, and how sensitive are these differences to the adjustment model?
 
-| Measure | Low Pell | Middle Pell | High Pell |
-|:------------------------|-------:|-------:|-------:|
-| Colleges | 555 | 552 | 553 |
-| Average Pell share | 19.5% | 33.1% | 53.8% |
-| Median of median earnings | \$62,399 | \$54,133 | \$46,789 |
-| Median raw rank | 72.3 | 49.4 | 26.2 |
-| Report an SAT score | 74.4% | 65.0% | 39.1% |
-| Median SAT, where reported | 1274 | 1130 | 1060 |
+## Data and methods
 
-**What is shown.** One column per Pell group. The rows give the number of colleges, the average Pell share, the middle value of the colleges' median earnings, the middle value of the raw rank, the share of colleges that report an SAT score, and the middle SAT score among those that do.
+The College Scorecard institution file is restricted to public and private nonprofit predominantly bachelor's institutions with complete earnings, Pell and selected field shares. The unit is an institution. Earnings are median earnings of working federally aided former students ten years after entry, not necessarily graduates. Pell share is a proxy for socioeconomic composition. The baseline uses sector and six fields; the expanded model adds engineering and computer science. Adjusted percentiles rank OLS residuals, with average ranks for ties. Pell tercile cutoffs are fixed across models and bootstrap draws. SAT comparisons use the same SAT-reporting sample. Bootstrap intervals resample institutions and refit and rerank; they are pointwise exploratory intervals, not simultaneous or design-based population inference.
 
-**Why we look at this.** If the groups were alike, any difference in how they move later would be hard to explain. If they differ a lot, we need to know how, because that shapes everything else. Question: Are the groups equal in size? How far apart are they in earnings, raw rank and SAT data?
+## Results
 
-**What we found.** The groups are almost equal in size, so comparisons are fair. The average Pell share rises from 19.5% to 53.8% while median earnings fall from about \$62,400 to about \$46,800, and the median raw rank falls from 72 to 26. SAT follows the same pattern. Only 39% of High-Pell colleges report an SAT score, against 74% of Low-Pell colleges.
+```{r}
+#| label: tbl-models
+#| tbl-cap: "Model sensitivity (movement in percentile points)"
+z <- read.csv('output/models.csv'); z$model <- unname(labels[z$model]); knitr::kable(z,digits=3,col.names=c('Model','N','R squared','Adj. R squared','Spearman','Move (%)'),row.names=FALSE)
+```
 
-**What it suggests.** The raw ranking is already strongly linked to Pell share: High-Pell colleges are concentrated in its lower part. Two consequences follow. High-Pell colleges have more room to move *up* and less to move down, and SAT data is missing far more often for High-Pell colleges. Figure 1 looks at the first link in more detail, Figure 2 at the second.
+```{r}
+#| label: tbl-groups
+#| tbl-cap: "Median ranks and movements by Pell group"
+z <- read.csv('output/groups.csv'); z$model <- unname(labels[z$model]); knitr::kable(z,digits=2,col.names=c('Model','Pell','N','Raw','Adjusted','Signed','Absolute','Up (%)','Down (%)'),row.names=FALSE)
+```
 
-## Figure 1: Pell share and median earnings
+![Median adjusted ranks by model](figures/ranks.png)
 
-![Each dot is one college. The line is the straight-line trend.](figures/fig1_pell_vs_earnings.png){width=80% fig-pos="H"}
+```{r}
+#| label: tbl-bootstrap
+#| tbl-cap: "Pointwise 95% bootstrap intervals for expanded model"
+b <- read.csv('output/bootstrap.csv'); z <- subset(b,model=='Expanded'); z$comparison <- c('Absolute: middle-low','Absolute: high-low','Signed: high-low','Upward share: high-low','Bottom band: low-high','Adjusted gap: low-high'); knitr::kable(z[, -1],digits=2,row.names=FALSE)
+```
 
-**What is shown.** All 1,660 colleges as dots. The horizontal axis is the share of students receiving Pell Grants, the vertical axis the median earnings ten years after entry. The red line is the straight-line trend.
+```{r}
+#| label: tbl-bands
+#| tbl-cap: "Expanded model by starting-rank band"
+knitr::kable(read.csv('output/rank_bands.csv'),digits=2)
+```
 
-**Why we look at this.** Table 1 compares three groups, which hides the detail inside them. A scatter plot shows every college and shows whether the pattern is steady or only a feature of the cut-offs. Question: Does earnings fall steadily as Pell share rises, or only at certain levels? Are there many unusual colleges?
+## Diagnostics
 
-**What we found.** The trend slopes downward over the whole range, with a correlation of −0.56. The dots are spread widely around the line. Some colleges with a high Pell share have high earnings and some with a low share have low earnings.
+![Expanded model regression diagnostics](figures/diagnostics.png)
 
-**What it suggests.** The link between Pell share and earnings is real but loose. Because many colleges sit far from the trend, a ranking can move colleges in both directions inside every group. This is why we measure the movement of individual colleges and not only the group averages.
+```{r}
+z <- read.csv('output/diagnostics.csv'); z$p <- format(z$p,scientific=TRUE,digits=3); knitr::kable(z,digits=5,row.names=FALSE)
+knitr::kable(read.csv('output/vif.csv'),digits=2)
+```
 
-## Figure 2: Pell share and average SAT score
+## Final sensitivity checks
 
-![Only colleges that report an SAT score are shown.](figures/fig2_pell_vs_sat.png){width=80% fig-pos="H"}
+```{r}
+knitr::kable(data.frame(Sample=c('Full sample','Exclude top 1','Exclude top 5'),N=inf$N,`R squared`=inf$R2,`Move (%)`=inf$move10,`Adjusted gap`=inf$adjusted_gap,`Middle-low absolute`=inf$abs_middle_low,check.names=FALSE),digits=2,row.names=FALSE)
+knitr::kable(read.csv('output/influential_institutions.csv'),digits=3,row.names=FALSE)
+knitr::kable(ps,digits=2,col.names=c('N','Draws','Without SAT','With SAT','Reduction','Lower 95%','Upper 95%'),row.names=FALSE)
+```
 
-**What is shown.** The 988 colleges with an SAT score as dots. The horizontal axis is Pell share, the vertical axis the average SAT score. The red line is the straight-line trend.
+The exclusions are diagnostic only; all institutions remain in the main analysis. The paired bootstrap uses identical resampled institutions for both SAT models. The interval supports a change in the signed gap, not a causal effect or proof of fairness.
 
-**Why we look at this.** SAT is the extra variable that we add in the sensitivity checks (Part 6). Before using it we should know how it is related to Pell share, and which colleges are missing. Question: Do SAT scores fall as Pell share rises? Are there many colleges with a high Pell share at all?
+## Discussion
 
-**What we found.** SAT falls as Pell share rises (correlation −0.66, slightly stronger than for earnings). The right-hand side of the plot, where Pell share is high, has noticeably fewer dots, because fewer such colleges report SAT.
-
-**What it suggests.** Adding SAT to a model will partly act as a stand-in for Pell share, because the two move together. Restricting the data to colleges with SAT also removes many High-Pell colleges, so it changes the *sample* before it changes the *model*. In Part 6 we test the two things separately.
-
-# 2. The adjustment model
-
-## Table 2: What the model uses to predict earnings
-
-| Predictor | Associated earnings difference | p-value |
-|:----------------------------------|----------:|------:|
-| Biological sciences, +10 points | +\$2,457 | < 0.001 |
-| Health professions, +10 points | +\$957 | < 0.001 |
-| Business, +10 points | −\$995 | 0.002 |
-| Visual and performing arts, +10 points | −\$2,158 | < 0.001 |
-| Education, +10 points | −\$5,538 | < 0.001 |
-| Psychology, +10 points | −\$899 | 0.072 |
-| Private nonprofit compared with public | +\$239 | 0.762 |
-
-*Each line compares colleges that are equal on all the other predictors. "+10 points" means ten percentage points more of the degrees in that field. R² = 0.124.*
-
-**What is shown.** One row per predictor in the model. The middle column is the difference in predicted median earnings that goes with a ten-point higher share of degrees in that field (or with being private nonprofit instead of public). The last column is the p-value. The model's R², the share of earnings differences it explains, is in the note.
-
-**Why we look at this.** The adjusted ranking is only as meaningful as the model that produces it. We need to know what the model "expects" and how much of the differences between colleges it explains. Question: Which characteristics are linked to earnings, and how much does the model explain overall?
-
-**What we found.** Colleges with more degrees in biological sciences or health professions tend to have higher earnings, and colleges with more degrees in education or arts tend to have lower earnings. Sector hardly matters once fields are taken into account. The model explains about 12% of the differences in college earnings (R² = 0.124).
-
-**What it suggests.** This is a *mild* adjustment. It removes the part of the earnings gap that goes with field mix and sector, but about 88% of the differences remain in the residuals. The adjusted ranking will therefore look much like the raw one, and any shift will come mostly from colleges that sit far above or below what these six fields predict. This is also why we later test richer models (Part 6). The model leaves out other fields, such as engineering and computer science, so a college strong in those fields could look "above expectation" for that reason (not tested). This limitation is discussed in Part 7.
-
-# 3. Raw versus adjusted rankings in the main model
-
-## Figure 3: Raw rank against adjusted rank
-
-![Each dot is a college. The dashed diagonal is "no change". There is one panel per Pell group.](figures/fig3_raw_vs_adjusted.png){width=100% fig-pos="H"}
-
-**What is shown.** Three panels, one per Pell group. Each dot is a college: its raw percentile rank is on the horizontal axis and its adjusted percentile rank on the vertical axis. A dot on the dashed diagonal did not change rank; a dot above it moved up, a dot below it moved down.
-
-**Why we look at this.** This is the most direct picture of the adjustment: every college has a raw and an adjusted rank, so we see where each one ends up. Question: Do the dots stay close to the diagonal (little change) or scatter widely? Does that differ across the three groups?
-
-**What we found.** The dots follow the diagonal closely and are tightest at the very top and bottom of the ranking. They spread out in the middle, more so for Middle- and High-Pell colleges than for Low-Pell colleges. The rank correlation (Spearman) between raw and adjusted ranking is 0.91 overall: 0.93 for Low, 0.84 for Middle and 0.90 for High.
-
-**What it suggests.** The two rankings are strongly related, but a high correlation does not mean that every college stays put: about 28% of colleges move by 10 percentile points or more. The groups differ in how widely their members scatter. To describe this precisely we need three things in turn: where the *groups* end up (Table 3), the *direction* of the shifts (Table 4) and their *size* (Table 5).
-
-## Table 3: Where each Pell group sits in the raw and adjusted ranking
-
-| Ranking | Pell group | Median rank | Middle half of colleges (25th to 75th) |
-|:------------|:--------|------:|:----------|
-| Raw | Low | 72.3 | 49.5 to 88.6 |
-| Adjusted | Low | 71.5 | 48.3 to 88.7 |
-| Raw | Middle | 49.4 | 30.4 to 71.1 |
-| Adjusted | Middle | 49.8 | 31.0 to 71.0 |
-| Raw | High | 26.2 | 10.2 to 52.1 |
-| Adjusted | High | 26.0 | 10.1 to 53.5 |
-
-![Boxes show the middle half of each group, the line in the box is the median.](figures/fig10_rank_distributions.png){width=75% fig-pos="H"}
-
-**What is shown.** The table gives, for each Pell group, the median percentile rank and the range of the middle half of the colleges, once for the raw and once for the adjusted ranking. Figure 4 shows the same as boxes: grey for the raw ranking, blue for the adjusted ranking, one pair per group.
-
-**Why we look at this.** Figure 3 follows individual colleges. This table and chart ask what happens to each group *as a whole*. A group could stay in the same place even if its members shuffle inside it, or the whole group could slide up or down. Question: Does adjusting for sector and six fields move the typical position of the Low, Middle or High group?
-
-**What we found.** Almost nothing moves at group level. The High group's median goes from 26.2 to 26.0, the Low group's from 72.3 to 71.5 and the Middle group's from 49.4 to 49.8. The boxes before and after are nearly identical.
-
-**What it suggests.** In the main model the adjustment reshuffles colleges *within* each Pell group but does not change where the groups stand relative to each other. The large gap between Low- and High-Pell colleges in the ranking is still there after adjusting for sector and six fields. This is the baseline for Part 6, where it changes strongly. Figure 5 looks at the same question from the point of view of the top and bottom of the ranking.
-
-## Figure 5: Who is in each quarter of the ranking?
-
-![Each bar adds up to 100% of the colleges in that quarter of the ranking.](figures/fig12_composition.png){width=90% fig-pos="H"}
-
-**What is shown.** Two sets of four stacked bars, one set for the raw and one for the adjusted ranking. Each bar is one quarter of the ranking (from the lowest quarter on the left to the highest on the right). The colours show what share of the colleges in that quarter belongs to the Low-, Middle- and High-Pell group.
-
-**Why we look at this.** Rankings are often read at the extremes: "the top quarter" or "the bottom quarter". This chart shows who occupies these places before and after adjusting. Question: Does the make-up of the top or the bottom quarter change?
-
-**What we found.** In the raw ranking, High-Pell colleges are 65% of the bottom quarter and only 10% of the top quarter, while Low-Pell colleges are 64% of the top quarter. After adjusting, the numbers are 65% (bottom) and 12% (top) for High-Pell colleges and 60% (top) for Low-Pell colleges.
-
-**What it suggests.** The adjusted top quarter is still mostly Low-Pell and the adjusted bottom quarter is still mostly High-Pell. A small step towards more High-Pell colleges in the top quarter (10% to 12%) is visible, but it is small. Someone reading the adjusted list for "the best colleges" would see almost the same picture as in the raw list. Groups barely move as groups (Table 3, Figure 5), so the question becomes whether colleges move in a particular direction, which Table 4 answers.
-
-## Table 4: Direction of the shifts
-
-| Main model | Low Pell | Middle Pell | High Pell |
-|:----------------------|-------:|-------:|-------:|
-| Median signed shift | −0.24 | −0.27 | −0.48 |
-
-![Boxes show the middle half of the rank shifts in each group. Zero means no change.](figures/fig5_signed_shift.png){width=70% fig-pos="H"}
-
-**What is shown.** The table gives the median *signed* rank shift for each group: positive means up, negative means down. Figure 6 shows the whole spread of shifts in each group as boxes, with the dashed line at zero (no change). Dots beyond the whiskers are colleges with unusually large shifts.
-
-**Why we look at this.** The signed shift tells us whether a group *tends* to be moved up or down. If the adjustment systematically helped one group, that group's typical shift would be positive. Question: Is the typical shift of any group clearly above or below zero?
-
-**What we found.** The typical shift is close to zero for every group (−0.24, −0.27 and −0.48 points). The boxes are narrow around zero, but the whiskers and dots reach far in both directions, which means that some colleges move a lot.
-
-**What it suggests.** There is no sign that the adjustment pushes one Pell group up or down on average. The bootstrap in Part 5 confirms that the difference in typical direction between High and Low is not clearly different from zero. A median near zero can hide a lot of movement, which is why we look at the size of the shifts next (Table 5).
-
-## Table 5: Size of the shifts and colleges that move 10 points or more
-
-| Main model | Low Pell | Middle Pell | High Pell |
-|:----------------------|-------:|-------:|-------:|
-| Median absolute shift | 3.25 | 5.79 | 4.82 |
-| Moving up 10+ points | 9.2% | 16.3% | 15.4% |
-| Moving down 10+ points | 14.4% | 17.0% | 12.3% |
-
-![Share of the colleges in each group that move up or down by at least 10 percentile points.](figures/fig7_movers.png){width=70% fig-pos="H"}
-
-**What is shown.** The table gives, per group, the median *absolute* shift (the size of the move, ignoring direction) and the share of colleges that move up or down by at least 10 points. Figure 7 shows the two shares as bars: orange for moving down, green for moving up.
-
-**Why we look at this.** Ups and downs can cancel out in an average. The absolute shift ignores the sign and measures how far colleges move. The "10 points or more" share is easy to understand: it counts colleges whose position changes in a way a reader would notice. Question: Do some groups move further than others? Do some groups move mostly in one direction?
-
-**What we found.** Typical movement is smaller for Low-Pell colleges (3.3 points) than for Middle (5.8) and High (4.8). A smaller share of Low-Pell colleges move up by 10 or more (9%) than Middle (16%) or High (15%). In the High group more colleges move up than down (15% against 12%), and in the Low group more move down than up (14% against 9%).
-
-**What it suggests.** Taken together with Table 4, the groups differ mainly in the *size* of the movement and only a little in its direction. Low-Pell colleges are the most stable. Their members are concentrated near the top of the ranking, where there is little room to move. This raises the next question: is the difference between groups real, or does it only reflect where the colleges start?
-
-# 4. Does the starting position explain the differences?
-
-## Figure 8: Rank shift against starting rank
-
-![Each dot is a college. The line is a smooth trend. Zero is no change.](figures/fig4_shift_vs_start.png){width=100% fig-pos="H"}
-
-**What is shown.** Three panels, one per Pell group. Each dot is a college: its raw rank on the horizontal axis and its rank shift on the vertical axis. The dashed line is zero (no change) and the solid line is a smooth trend through the dots.
-
-**Why we look at this.** A college ranked 98th can hardly move up, and one ranked 2nd can hardly move down. High-Pell colleges start low and Low-Pell colleges start high, so part of any difference between the groups could simply be "room to move". Question: How does the shift depend on where a college starts, in each group?
-
-**What we found.** In all three groups, colleges that start low tend to be moved up and colleges that start high tend to be moved down, and the movement is smallest at both ends. The dots form a fan that is narrow at the ends and wide in the middle. The Low-Pell panel has few dots at the left and the High-Pell panel few dots at the right.
-
-**What it suggests.** Starting position is strongly tied to the shift, and the groups start in different places. A fair comparison must therefore compare groups *at the same starting position*, which Table 6 and Figure 9 do.
-
-## Table 6: Share of colleges moving up or down 10+ points, by starting quarter
-
-| Starting rank | Group | Colleges | Up 10+ | Down 10+ | Median absolute shift |
-|:---------|:------|-----:|-----:|-----:|-----:|
-| 0 to 25 | Low | 40 | 30.0% | 2.5% | 7.02 |
-| 0 to 25 | Middle | 105 | 22.9% | 1.9% | 4.34 |
-| 0 to 25 | High | 270 | 15.2% | 1.9% | 2.77 |
-| >25 to 50 | Low | 103 | 25.2% | 22.3% | 9.70 |
-| >25 to 50 | Middle | 176 | 22.7% | 14.8% | 7.47 |
-| >25 to 50 | High | 136 | 21.3% | 25.0% | 9.46 |
-| >50 to 75 | Low | 154 | 7.8% | 26.0% | 6.48 |
-| >50 to 75 | Middle | 163 | 14.7% | 27.6% | 7.84 |
-| >50 to 75 | High | 107 | 14.0% | 21.5% | 7.72 |
-| >75 to 100 | Low | 258 | 0.4% | 6.2% | 1.48 |
-| >75 to 100 | Middle | 108 | 1.9% | 19.4% | 2.83 |
-| >75 to 100 | High | 40 | 0.0% | 15.0% | 2.65 |
-
-![Size of the rank shift (ignoring direction) for each group within each starting quarter.](figures/fig6_shift_by_band.png){width=90% fig-pos="H"}
-
-**What is shown.** The table splits the colleges into four quarters of the raw ranking and, within each quarter, into the three Pell groups. For each cell it gives the number of colleges, the share moving up or down by 10 or more points and the median size of the shift. Figure 9 shows the size of the shifts as boxes, grouped by starting quarter.
-
-**Why we look at this.** This is the fair version of the comparison: colleges that start in the same quarter can be compared with each other. Question: When the starting quarter is the same, do the Pell groups still differ?
-
-**What we found.** In the bottom quarter, Low-Pell colleges move up more often than High-Pell colleges (30% against 15%) and move further (median 7.0 against 2.8 points). In the second quarter the groups are close. In the third quarter Low-Pell colleges move up less often (8% against 14%). In the top quarter almost nobody moves up and movements are small everywhere. The pattern is therefore not the same in every quarter. Some cells are small: only 40 Low-Pell colleges start in the bottom quarter and only 40 High-Pell colleges start in the top quarter.
-
-**What it suggests.** High-Pell colleges move up more often *overall* partly because so many of them start in the bottom quarter, where moving up is the common move. Within the bottom quarter itself, it is the Low-Pell colleges that move up more. Comparing groups without taking the starting position into account would give a misleading answer, which is why this step is part of the study. The next question is how certain these differences are, which Part 5 answers.
-
-# 5. How sure are we? Bootstrap intervals
-
-## Table 7: Differences between groups with 95% intervals
-
-| Difference between groups | Estimate | 95% interval |
-|:----------------------------------|------:|:--------------|
-| Absolute shift: middle − low | 2.53 | 1.33 to 3.68 |
-| Absolute shift: high − low | 1.57 | 0.30 to 2.41 |
-| Absolute shift, bottom quarter: low − high | 4.25 | 0.45 to 6.93 |
-| Signed shift: high − low | −0.24 | −0.84 to 0.72 |
-| Share moving up 10+ (points): high − low | 6.18 | 1.83 to 11.41 |
-| Share moving down 10+ (points): high − low | −2.12 | −6.99 to 3.16 |
-
-![Each panel shows 1,000 bootstrap values of one difference. The dashed line is zero.](figures/fig8_bootstrap.png){width=100% fig-pos="H"}
-
-**What is shown.** The table gives six differences between Pell groups taken from Parts 3 and 4, each with its estimate from our data and a 95% interval from the bootstrap. Figure 10 shows, for each difference, a histogram of its 1,000 bootstrap values. The dashed line marks zero (no difference).
-
-**Why we look at this.** Our data is one set of 1,660 colleges, and another set of similar colleges would give slightly different numbers. The bootstrap re-samples our colleges with replacement 1,000 times, repeats the whole analysis each time (model, ranks and groups) and records how much each difference changes. If the 95% interval stays on one side of zero, the difference is not a small accident of this sample. Question: Which of the differences from Parts 3 and 4 are clearly away from zero, and which are not?
-
-**What we found.** The three differences in *size* (middle − low, high − low, and the bottom-quarter comparison) and the difference in the share moving *up* have intervals that stay on one side of zero. The differences in the signed shift and in the share moving *down* have intervals that include zero. Two of the intervals come close to zero at one end (0.30 and 0.45), so those differences are small.
-
-**What it suggests.** The finding that groups differ in how *far* colleges move is supported, although some of the gaps are small. The finding that they differ in the typical *direction* is not. We chose the direction comparisons after seeing the group percentages, so we treat them as exploratory. The intervals show only the variation from re-sampling colleges. They do not show uncertainty about the choice of predictors, the data year or which colleges report SAT, and they are not corrected for the several comparisons we made. We read them as approximate bands and not as formal tests. All of this describes one benchmark, and Part 6 asks whether it holds for others.
-
-# 6. Does the answer depend on what we adjust for?
-
-- **Setup 1, main model:** all 1,660 colleges, sector and six fields.
-- **Setup 2, SAT sample, main model:** only the 988 colleges that report SAT, same model. This separates the effect of *who is in the data* from the effect of *what is in the model*.
-- **Setup 3, SAT sample plus SAT:** the same 988 colleges, with average SAT added to the model.
-- **Setup 4, all colleges plus Pell:** all 1,660 colleges, with Pell share added to the model. This is a diagnostic: it shows what happens when the ranking is told about Pell share directly.
-
-## Table 8: How much each setup explains, and how much the ranking changes
-
-| Setup | Colleges | R² | Spearman, raw and adjusted |
-|:--------------------------|-----:|-----:|-----:|
-| 1 Main model | 1,660 | 0.12 | 0.91 |
-| 2 SAT sample, main model | 988 | 0.24 | 0.83 |
-| 3 SAT sample, plus SAT | 988 | 0.59 | 0.49 |
-| 4 All colleges, plus Pell | 1,660 | 0.42 | 0.66 |
-
-**What is shown.** One row per setup. The columns give the number of colleges, the R² of the model (the share of earnings differences it explains) and the rank correlation between the raw and the adjusted ranking in that setup.
-
-**Why we look at this.** The more a model explains, the more of a college's earnings is treated as "expected" and the more the adjusted ranking can differ from the raw one. This table is a quick measure of how big the change of benchmark is. Question: How strongly related are the raw and the adjusted ranking in each setup?
-
-**What we found.** Restricting the data to colleges with SAT already doubles R² (0.12 to 0.24) before SAT is added. Adding SAT raises it to 0.59 and the rank correlation drops to 0.49. Adding Pell share gives 0.42 and a correlation of 0.66.
-
-**What it suggests.** SAT is by far the most influential addition: with it, the adjusted ranking is only loosely related to the raw one. The sample restriction on its own also changes the picture noticeably. Both could change who moves, so Table 9 shows how the Pell groups are affected.
-
-## Table 9: Rank shifts by Pell group in each setup
-
-| Setup | Group | Colleges | Median signed shift | Median absolute shift | Up 10+ | Down 10+ |
-|:------------------------|:------|----:|-----:|-----:|----:|----:|
-| 1 Main model | Low | 555 | −0.2 | 3.3 | 9% | 14% |
-| | Middle | 552 | −0.3 | 5.8 | 16% | 17% |
-| | High | 553 | −0.5 | 4.8 | 15% | 12% |
-| 2 SAT sample, main | Low | 413 | −3.8 | 7.4 | 10% | 28% |
-| | Middle | 359 | +0.9 | 9.5 | 26% | 22% |
-| | High | 216 | +3.1 | 8.1 | 29% | 15% |
-| 3 SAT sample, plus SAT | Low | 413 | −13.5 | 19.7 | 11% | 57% |
-| | Middle | 359 | +3.1 | 15.7 | 41% | 23% |
-| | High | 216 | +21.8 | 24.3 | 66% | 9% |
-| 4 All colleges, plus Pell | Low | 555 | −17.8 | 18.3 | 2% | 65% |
-| | Middle | 552 | −4.2 | 8.1 | 12% | 29% |
-| | High | 553 | +17.6 | 18.1 | 67% | 2% |
-
-**What is shown.** The same measures as in Tables 4 and 5 (typical direction, typical size and share of large moves) for each Pell group in each of the four setups. The number of colleges differs because Setups 2 and 3 use only the SAT sample.
-
-**Why we look at this.** This repeats the main comparison in every setup, so that we can see whether the conclusions from the main model survive. Question: Do the Pell groups still move in the same way when the benchmark changes?
-
-**What we found.** The main model shows small shifts and almost no difference in direction. Restricting to SAT colleges produces a clear split: High-Pell colleges tend to move up (+3.1) and Low-Pell colleges down (−3.8). With SAT in the model the split becomes very large: the median High-Pell college moves up about 22 points, the median Low-Pell college down about 13, and two thirds of High-Pell colleges move up by 10 or more. With Pell share in the model the direction is the same and similarly large.
-
-**What it suggests.** Once the benchmark takes the student profile of a college into account, the typical High-Pell college looks better than "expected" and the typical Low-Pell college worse. The one result that is stable across all four setups is that High-Pell colleges are more likely than Low-Pell colleges to move up by 10 or more points. The other results from the main model, especially those about the *size* of the shifts, do not carry over: they differ in magnitude and sometimes in sign. Table 10 shows what this means for the position a reader would see.
-
-## Table 10: Where each group ends up in the adjusted ranking
-
-| Setup | Group | Median raw rank | Median adjusted rank |
-|:------------------------|:------|-----:|-----:|
-| 1 Main model | Low | 72.3 | 71.5 |
-| | Middle | 49.4 | 49.8 |
-| | High | 26.2 | 26.0 |
-| 2 SAT sample, main | Low | 72.1 | 66.3 |
-| | Middle | 41.5 | 43.5 |
-| | High | 22.7 | 26.3 |
-| 3 SAT sample, plus SAT | Low | 72.1 | 49.1 |
-| | Middle | 41.5 | 49.2 |
-| | High | 22.7 | 53.0 |
-| 4 All colleges, plus Pell | Low | 72.3 | 46.8 |
-| | Middle | 49.4 | 45.5 |
-| | High | 26.2 | 56.6 |
-
-![For each setup, the grey dot is the group's median raw rank, the coloured dot its median adjusted rank, and the line between them shows the move.](figures/fig11_median_ranks_setups.png){width=100% fig-pos="H"}
-
-**What is shown.** The table gives, for each setup and Pell group, the median raw rank and the median adjusted rank. Figure 11 draws the same: one panel per setup, a grey dot for the raw median and a coloured dot for the adjusted median of each group, joined by a line.
-
-**Why we look at this.** Table 9 gives shifts, which are changes. This table and chart give the *resulting position* of each group, which is what a reader of an adjusted ranking would actually see. Question: Does the large raw gap between the Pell groups stay, shrink or disappear in the adjusted ranking?
-
-**What we found.** In the main model the three groups stay about where they were (72, 49, 26). In the SAT sample with the same model, the gap between Low and High shrinks somewhat (from about 49 to about 40 points). With SAT added, the three groups end up with almost the same median rank (49, 49 and 53). With Pell share added, the order is reversed (47, 46 and 57), but this is largely by construction: the model is told about Pell share and removes the link between it and the ranking.
-
-**What it suggests.** This is probably the clearest summary of the study. A raw gap of about 45 percentile points between Low-Pell and High-Pell colleges is left almost untouched by the main adjustment, but largely disappears when SAT is included. The ranking does not have one "adjusted" answer: it depends on the benchmark. Figure 12 adds the uncertainty to these comparisons.
-
-## Figure 12: The group differences with intervals, in all setups
-
-![Each panel is one comparison between groups. Dots are the estimates and lines the 95% bootstrap intervals in each setup.](figures/fig9_checks.png){width=100% fig-pos="H"}
-
-**What is shown.** Six panels, one for each group comparison. In each panel there is one row per setup, with a dot for the estimate and a horizontal line for its 95% bootstrap interval. The dashed vertical line is zero (no difference).
-
-**Why we look at this.** Tables 9 and 10 show estimates. This chart adds the uncertainty, so we can see which differences are clearly away from zero in each setup. Question: Which findings keep the same sign and a clear distance from zero in all setups?
-
-**What we found.** The difference in the signed shift (high − low) is about zero in the main model, around +7 in the SAT sample and around +35 with SAT or Pell share added, with intervals far from zero. The difference in the share moving up 10 or more (high − low) is positive in all four setups (about +6, +19, +54 and +65 points). The differences in the size of the shifts change in magnitude and sign from setup to setup, and several intervals include zero.
-
-**What it suggests.** The conclusion about *direction* depends strongly on the setup. The conclusion that High-Pell colleges are more likely to move up holds in all four. Conclusions about the *size* of shifts should not be generalised beyond the main model. The main-model row in this chart uses fixed Pell cut-offs, so its intervals differ slightly from Table 7, where the cut-offs are recalculated in each bootstrap sample. We use Table 7 for the main model.
-
-# 7. Engineering and other fields left out of the model
-
-We did not write code for engineering or any other left-out field, and we have no results for them. This part explains why they are not in the analysis and what that could mean. Everything here is reasoning about a possible limitation, not a finding.
-
-**What is left out.** The main model uses six fields: business, health, psychology, biological sciences, education, and visual and performing arts. Fields such as engineering, computer science, math and statistics, physical sciences and social sciences are not in it, so they are part of the residual that the adjusted ranking is built from.
-
-**Why we did not include them.**
-
-- The six fields were chosen as the fields with the highest average share of degrees awarded, and engineering and computer science were not among them. (Team to confirm: the six were chosen from degree shares alone, before looking at earnings or ranking results.)
-- The model and the six fields were fixed in the project milestones. Changing the model after looking at results would make the findings depend on a choice made with the answer in view.
-- A model with more fields is not automatically a better benchmark. Every model leaves something out, and what is left out decides part of the ranking. Where to stop is a judgement, so we kept one model and state what it misses.
-
-**What it could mean for the results.** These are possibilities, and we did not test them.
-
-- Engineering and computer science are commonly linked to higher earnings. A college with many such degrees could therefore look "above expectation" in our model for a reason the model cannot see.
-- If such colleges are not equally common in the three Pell groups, the group comparisons in Parts 3 to 5 could be tilted in favour of one group. We do not know whether they are, or in which direction.
-- The coefficients of the six fields in Table 2 should be read with care. Degree shares of all fields add up to 100%, so each coefficient is a comparison with everything that is left out, not with one specific field.
-- The same reasoning applies to every other characteristic we did not include. The result of Part 6 already shows that a different benchmark can change the answer, so a different choice of fields could also change it. We do not know by how much.
-
-**What it means for this project.** The main analysis is a description for one benchmark: sector and six fields. The statements about size and direction of shifts hold for that benchmark only, as Part 6 already shows for other benchmarks. We do not claim that this benchmark is the right one, and we list the left-out fields as a limitation. A natural next step would be to repeat the analysis with a broader set of fields and compare, which we did not do.
-
-# 8. Conclusion and discussion
-
-**Answer to the question.** Yes, adjusted rankings differ across colleges with different shares of Pell students, but how they differ depends on what the ranking adjusts for.
-
-- With sector and six fields only (main model), the groups differ mainly in how *far* colleges move, and the differences are modest. Low-Pell colleges are the most stable, Middle and High move further. The typical direction is close to zero in all groups.
-- With SAT or Pell share added, the groups differ mainly in *direction*: High-Pell colleges tend to move up and Low-Pell colleges down.
-- One result holds in all four setups: High-Pell colleges are more likely than Low-Pell colleges to move up by 10 points or more.
-
-**How the pieces fit together.**
-
-1. The groups start far apart (Table 1, Figures 1 and 2). High-Pell colleges are low in the raw ranking and report SAT less often.
-2. The main model is a mild benchmark (R² = 0.12, Table 2). It explains little, so it can change the ranking only a little.
-3. As a result, the groups hardly move as groups (Tables 3 and 4, Figures 4 to 6). The raw gap between Low and High stays, and the top and bottom quarters look almost the same as before (Figure 5).
-4. What differs is how far individual colleges move (Table 5, Figure 7). Part of that difference is where colleges start: Low-Pell colleges sit near the top, where there is little room to move, and High-Pell colleges sit near the bottom (Figure 8). Within the same starting quarter the groups differ in both directions, and the bottom quarter is the only one where Low-Pell colleges clearly move up more (Table 6, Figure 9).
-5. The bootstrap supports the differences in size and in the share moving up, but not the differences in typical direction (Table 7, Figure 10).
-6. A richer benchmark changes the answer (Tables 8 to 10, Figures 11 and 12). SAT is closely tied to Pell share (Figure 2), so adding it, or Pell share itself, removes most of the gap between the groups and pushes High-Pell colleges up. The sample restriction to SAT reporters already shifts the pattern before SAT is added.
-
-**Discussion.**
-
-- *The ranking has no single adjusted answer.* The same colleges look better or worse depending on the benchmark. A statement such as "adjusting helps High-Pell colleges" is true for some benchmarks and false for others, so it needs the benchmark named.
-- *Why the big shifts appear.* They appear when the benchmark contains a variable that is tied to Pell share, such as SAT. The model then treats part of the low earnings of High-Pell colleges as "expected", so they look better than expected. This is a property of the benchmark and says nothing about what a particular college does for its students.
-- *Which results are robust.* Robust: the raw gap between the groups, the mildness of the main adjustment and the higher chance of High-Pell colleges to move up 10+ points. Not robust: the size comparison between groups, which changes in size and sometimes sign across setups, and the typical direction in the main model.
-- *Use of rankings.* Anyone using an "adjusted" earnings ranking should ask what it adjusts for and which colleges are missing, for example those without SAT data.
-
-**Limitations.**
-
-- The results describe associations and do not show what any college causes. Residual ranks are not "value added".
-- The main model leaves out fields such as engineering and computer science. We did not test whether this affects the Pell comparison (see Part 7).
-- Pell share is an imperfect stand-in for the student body. The six degree-share variables describe colleges, not the majors of the students in the earnings data.
-- The SAT setups use only 988 colleges, and only 216 of the 553 High-Pell colleges are among them.
-- Percentile ranks have a floor and a ceiling, which limits how far colleges at the ends can move.
-- Earnings cover only former students who received federal aid and were working.
-- The bootstrap intervals show only re-sampling variation. They are not corrected for multiple comparisons, and the direction comparisons were chosen after seeing the data, so they are exploratory.
+The baseline and expanded field models leave a substantial median rank gap across Pell groups. Adding SAT changes the pattern within the reporting sample, but SAT missingness is selective and the paired interval supports benchmark sensitivity under the resampling assumptions. Residual ranks are model-dependent benchmarks, not causal measures of college quality. Starting rank mechanically constrains movement. Field shares and earnings may describe different cohorts. The bootstrap assumes exchangeable institutions and the comparisons are exploratory. See the main research report for literature, stakeholder implications and limitations.

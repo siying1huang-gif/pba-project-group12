@@ -1,0 +1,73 @@
+---
+title: "Group 12: Earnings ranking sensitivity"
+format: pdf
+execute:
+  echo: false
+---
+
+```{r}
+#| include: false
+stopifnot(as.integer(readLines("output/bootstrap_B.txt")) >= 5000)
+ps <- read.csv("output/paired_sat_bootstrap.csv"); stopifnot(ps$B==5000)
+inf <- read.csv("output/influence_sensitivity.csv",row.names=1)
+labels <- c(Baseline="Six fields",Expanded="Eight fields",Log="Log earnings",SAT_subset="SAT sample",SAT_added="Add SAT",Pell_added="Add Pell")
+```
+
+## Research question
+
+Do raw-to-adjusted earnings ranking changes differ across institutions with different Pell Grant shares, and how sensitive are these differences to the adjustment model?
+
+## Data and methods
+
+The College Scorecard institution file is restricted to public and private nonprofit predominantly bachelor's institutions with complete earnings, Pell and selected field shares. The unit is an institution. Earnings are median earnings of working federally aided former students ten years after entry, not necessarily graduates. Pell share is a proxy for socioeconomic composition. The baseline uses sector and six fields; the expanded model adds engineering and computer science. Adjusted percentiles rank OLS residuals, with average ranks for ties. Pell tercile cutoffs are fixed across models and bootstrap draws. SAT comparisons use the same SAT-reporting sample. Bootstrap intervals resample institutions and refit and rerank; they are pointwise exploratory intervals, not simultaneous or design-based population inference.
+
+## Results
+
+```{r}
+#| label: tbl-models
+#| tbl-cap: "Model sensitivity (movement in percentile points)"
+z <- read.csv('output/models.csv'); z$model <- unname(labels[z$model]); knitr::kable(z,digits=3,col.names=c('Model','N','R squared','Adj. R squared','Spearman','Move (%)'),row.names=FALSE)
+```
+
+```{r}
+#| label: tbl-groups
+#| tbl-cap: "Median ranks and movements by Pell group"
+z <- read.csv('output/groups.csv'); z$model <- unname(labels[z$model]); knitr::kable(z,digits=2,col.names=c('Model','Pell','N','Raw','Adjusted','Signed','Absolute','Up (%)','Down (%)'),row.names=FALSE)
+```
+
+![Median adjusted ranks by model](figures/ranks.png)
+
+```{r}
+#| label: tbl-bootstrap
+#| tbl-cap: "Pointwise 95% bootstrap intervals for expanded model"
+b <- read.csv('output/bootstrap.csv'); z <- subset(b,model=='Expanded'); z$comparison <- c('Absolute: middle-low','Absolute: high-low','Signed: high-low','Upward share: high-low','Bottom band: low-high','Adjusted gap: low-high'); knitr::kable(z[, -1],digits=2,row.names=FALSE)
+```
+
+```{r}
+#| label: tbl-bands
+#| tbl-cap: "Expanded model by starting-rank band"
+knitr::kable(read.csv('output/rank_bands.csv'),digits=2)
+```
+
+## Diagnostics
+
+![Expanded model regression diagnostics](figures/diagnostics.png)
+
+```{r}
+z <- read.csv('output/diagnostics.csv'); z$p <- format(z$p,scientific=TRUE,digits=3); knitr::kable(z,digits=5,row.names=FALSE)
+knitr::kable(read.csv('output/vif.csv'),digits=2)
+```
+
+## Final sensitivity checks
+
+```{r}
+knitr::kable(data.frame(Sample=c('Full sample','Exclude top 1','Exclude top 5'),N=inf$N,`R squared`=inf$R2,`Move (%)`=inf$move10,`Adjusted gap`=inf$adjusted_gap,`Middle-low absolute`=inf$abs_middle_low,check.names=FALSE),digits=2,row.names=FALSE)
+knitr::kable(read.csv('output/influential_institutions.csv'),digits=3,row.names=FALSE)
+knitr::kable(ps,digits=2,col.names=c('N','Draws','Without SAT','With SAT','Reduction','Lower 95%','Upper 95%'),row.names=FALSE)
+```
+
+The exclusions are diagnostic only; all institutions remain in the main analysis. The paired bootstrap uses identical resampled institutions for both SAT models. The interval supports a change in the signed gap, not a causal effect or proof of fairness.
+
+## Discussion
+
+The baseline and expanded field models leave a substantial median rank gap across Pell groups. Adding SAT changes the pattern within the reporting sample, but SAT missingness is selective and the paired interval supports benchmark sensitivity under the resampling assumptions. Residual ranks are model-dependent benchmarks, not causal measures of college quality. Starting rank mechanically constrains movement. Field shares and earnings may describe different cohorts. The bootstrap assumes exchangeable institutions and the comparisons are exploratory. See the main research report for literature, stakeholder implications and limitations.

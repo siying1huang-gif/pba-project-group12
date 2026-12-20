@@ -1,0 +1,664 @@
+---
+title: "How sensitive are college earnings rankings to socioeconomic composition and adjustment choices?"
+subtitle: "Programming for Business Analytics | Group 12"
+author:
+  - "Si-Ying Huang (112096013)"
+  - "Najma Previa Jati (111006226)"
+  - "Nina Griačová (X1150080)"
+  - "Beytullah Burak Yilmaz (X1150056)"
+date: last-modified
+date-format: "D MMMM YYYY"
+format:
+  pdf:
+    geometry: margin=1in
+    fontsize: 12pt
+    linestretch: 1.25
+    documentclass: article
+    toc-depth: 3
+    include-in-header:
+      text: |
+        \usepackage{booktabs}
+        \usepackage{microtype}
+        \setlength{\parskip}{6pt}
+        \setlength{\parindent}{0pt}
+    toc: false
+    toc-title: "Overview"
+    number-sections: true
+    colorlinks: true
+    linkcolor: blue
+    urlcolor: blue
+    toccolor: blue
+execute:
+  echo: false
+  warning: false
+---
+
+```{r}
+#| include: false
+stopifnot(as.integer(readLines('output/bootstrap_B.txt')) >= 5000)
+m <- read.csv('output/models.csv'); g <- read.csv('output/groups.csv')
+b <- read.csv('output/bootstrap.csv'); d <- read.csv('data/processed/colleges.csv')
+ps <- read.csv('output/paired_sat_bootstrap.csv'); inf <- read.csv('output/influence_sensitivity.csv', row.names=1)
+stopifnot(ps$B==5000, ps$N==988, nrow(inf)==3)
+v <- read.csv('output/vif.csv'); dg <- read.csv('output/diagnostics.csv')
+stopifnot(nrow(d)==1660, nrow(m)==6, nrow(g)==18, nrow(b)==36)
+ids <- c('Baseline','Expanded','Log','SAT_subset','SAT_added','Pell_added')
+labels <- c('Six fields','Eight fields','Log earnings','SAT sample','Add SAT','Add Pell')
+lab <- function(x) labels[match(x,ids)]
+f <- function(x) sprintf('%.2f',x)
+getm <- function(id,col) m[m$model==id,col]
+gap <- function(id,col) { z <- subset(g,model==id); z[z$pell=='Low',col]-z[z$pell=='High',col] }
+ci <- function(id,key) {z <- b[b$model==id & b$comparison==key,]; paste0(f(z$estimate),' [',f(z$lower),', ',f(z$upper),']')}
+cuts <- quantile(d$PCTPELL,c(1/3,2/3)); d$pell <- cut(d$PCTPELL,c(-Inf,cuts,Inf),labels=c('Low','Middle','High'))
+```
+
+# Abstract {.unnumbered}
+
+College rankings based on earnings can change depending on what is taken into account. Of 1,660 U.S. public and private nonprofit colleges, 40.18% move at least ten places on a 0–100 ranking scale when college type and eight fields of study are taken into account. However, the gap between colleges with few and many Pell Grant recipients barely shrinks, from 46.11 to 43.70 points. Colleges in the middle Pell group tend to move farther. Among the same 988 colleges with SAT data, including SAT changes the gap from 37.59 to −4.61 points, a reduction of 42.20 points (95% confidence interval: 32.37 to 49.09). The choice of ranking method matters, but the results do not show which colleges provide better education.
+
+# Introduction
+
+College earnings rankings are useful to students choosing a college and to institutions comparing their outcomes. However, colleges offer different programs and enroll students with different backgrounds. A ranking based only on earnings does not account for these differences. This study examines how the rankings change when selected institutional characteristics are taken into account.
+
+Ranking providers and policymakers need to know whether their conclusions depend on the variables included in a ranking. Students, families and college administrators also benefit from knowing what an earnings comparison does and does not measure.
+
+The analysis uses the proportion of undergraduates receiving a Federal Pell Grant to compare colleges with different socioeconomic compositions. Pell Grants are need-based federal aid, so the proportion receiving them is a useful but imperfect indicator of financial disadvantage. The research question is:
+
+***How do the direction and magnitude of raw-to-adjusted earnings ranking changes differ across low-, middle- and high-Pell institutions, and how sensitive are these differences to the adjustment model?***
+
+The analysis compares how far colleges move, in which direction, and whether these patterns hold under alternative ranking methods. Colleges with different Pell shares may offer different programs and enroll students with different academic preparation, so adjustments may affect their rankings differently. Colleges near the top or bottom also have limited room to move in one direction.
+
+# Earlier studies
+
+## Degree choice and student selection
+
+Earnings differ across colleges partly because academic programs lead to different occupations and because students enter college with different resources and preparation. Dale and Krueger (2002) found that the estimated earnings advantage of attending a more selective college became statistically insignificant in their main comparisons after accounting for student selection.
+
+Mabel, Libassi and Hurwitz (2020) use College Scorecard earnings information to examine college choice and demonstrate that differences in major composition explain a substantial portion of between-institution earnings variation beyond institutional selectivity and student characteristics. Similarly, Rothwell (2015) compares observed earnings with model-predicted expectations to produce adjusted institutional rankings. These studies provide a rationale for examining adjusted earnings rankings as an alternative benchmark to raw earnings rankings. However, adjusted earnings rankings remain dependent on choice of variables in the model and should not be interpreted as causal measures of institutional effectiveness.
+
+## Socioeconomic background and Pell Grants
+
+Chetty et al. (2020) document differences in family income and earnings outcomes across colleges. This motivates the comparison of Pell groups. A lower raw earnings rank does not necessarily imply that a college will move up after adjustment; that depends on its earnings relative to the fitted benchmark.
+
+This study uses the share of students receiving Pell Grants as an indirect measure of how many students face financial disadvantage. This measure is used to classify institutions into low-, middle-, and high-Pell groups. Delisle (2017) points out several limitations of Pell Grant receipt as a measure of low-income enrollment, including imperfect correspondence between Pell receipt and family income. For that reason, differences across Pell groups should be interpreted as patterns across colleges with different Pell enrollment rather than precise differences in socioeconomic status or individual-level earnings outcomes.
+
+## Research contribution
+
+The contribution of this study is to compare the direction and size of rank changes across Pell groups, rather than proposing a new ranking method. The study also compares models with and without SAT on the same institutions to separate the effect of adding a predictor from the effect of changing the sample.
+
+# Data
+
+## Data source and sample selection
+
+This study uses the June 2026 release of the College Scorecard institution-level dataset, published by the U.S. Department of Education. The source filename is Most-Recent-\allowbreak Cohorts-\allowbreak Institution\_06102026.csv. The dataset provides information on higher education institutions across the United States, including student earnings, financial aid, academic programs and admission characteristics. The original dataset is cleaned, and the relevant institutions and variables are retained in `data/processed/colleges.csv`.
+
+The dataset combines information from different reporting periods. Earnings are measured ten years after students first enter college, while degree composition and admission characteristics may describe more recent student cohorts. Consequently, these institutional characteristics may not exactly represent the students whose earnings are measured.
+
+Each row represents one reporting institution, identified by its unique `UNITID`. It does not represent one student. For example, the earnings column contains a single median earnings figure for an institution, while the engineering column contains the proportion of awards in engineering. Each institution receives equal weight, regardless of its enrollment size. Consequently, the results describe differences between institutions, not the experience of the average American student.
+
+The following table shows selected columns from the first two records in the processed file. These are actual observations, not hypothetical examples. Only a few fields are displayed to illustrate the structure.
+
+```{r}
+#| label: tbl-example-data
+#| tbl-cap: "Two actual records from the processed institution-level dataset. Shares are expressed as percentages."
+z <- head(d, 2)
+knitr::kable(data.frame(Institution=z$INSTNM, `Earnings ($)`=z$MD_EARN_WNE_P10, `Pell (%)`=100*z$PCTPELL, `Engineering (%)`=100*z$PCIP14, SAT=z$SAT_AVG, check.names=FALSE), digits=2, row.names=FALSE)
+```
+
+
+
+The analysis is restricted to institutions with broadly comparable predominant degree levels and sectors. The following steps explain how the sample was constructed.
+
+| Selection step | Records retained | Reason |
+|---|---:|---|
+| Original institution file | 6,273 | Starting dataset |
+| Predominantly bachelor's institutions (`PREDDEG = 3`) | 1,947 | Focus on a comparable predominant degree level |
+| Public or private nonprofit (`CONTROL = 1 or 2`) | 1,803 | Exclude for-profit institutions, which have a different operating model |
+| Complete earnings, Pell and eight field shares | 1,660 | Use a common sample for the main benchmarks |
+| Positive, finite reported SAT average | 988 | Separate subsample for SAT comparisons |
+
+The preparation script treats blank entries, `NA`, `NULL`, `PS` and `PrivacySuppressed` as missing. Suppressed values are not treated as zero. Institutions missing any required main-analysis variable are excluded rather than assigned estimated values. The processed file contains 1,660 unique institution identifiers. Missing SAT values do not exclude institutions from the main analysis.
+
+Both the six-field and eight-field models use the same 1,660 institutions, so their differences cannot be attributed to a change in sample membership. The two SAT models likewise use the same 988 institutions. These restrictions improve comparability but do not guarantee that the retained institutions represent all U.S. colleges.
+
+## Variables and measurement
+
+The outcome, `MD_EARN_WNE_P10`, is median earnings among federally aided former students who are working and not enrolled, ten years after initially entering college. The median is the middle earnings value, not the arithmetic average. The ten-year period begins at entry, not graduation. Some former students may not have completed a degree, and students outside the covered population are not represented. Therefore, the report uses the term *former-student earnings* rather than implying that the measure covers all graduates. It is not a starting salary or a prediction of an individual student's future income.
+
+| Measure (source code) | Meaning | Role in this study |
+|---|---|---|
+| Earnings (`MD_EARN_WNE_P10`) | Median earnings ten years after entry | Outcome used to construct rankings |
+| Pell share (`PCTPELL`) | Share of undergraduates receiving Pell Grants | Defines comparison groups |
+| Sector (`CONTROL`) | Public or private nonprofit | Main benchmark predictor |
+| Field shares (`PCIPxx`) | Proportion of awards in each selected field | Main benchmark predictors |
+| SAT (`SAT_AVG`) | Reported institutional average SAT score | Additional predictor in sensitivity analysis |
+
+The main benchmark does not include Pell share to examine whether adjustment for sector and degree mix changes differences between Pell groups. A separate model adds Pell directly to show how that choice affects rankings. SAT is an imperfect indicator of academic preparation and admission selectivity, not a direct measure of individual ability or university prestige.
+
+Pell Grants are federal financial aid primarily directed toward students with financial need. A higher Pell share indicates that a larger proportion of undergraduates receive this aid. It does not directly measure family income, institutional wealth or the earnings of Pell recipients specifically.
+
+The 1,660 institutions are ordered by Pell share, using the one-third and two-thirds quantiles as cutoffs. The lower cutoff is `r f(100*cuts[1])`% and the upper cutoff is `r f(100*cuts[2])`%. Institutions at a cutoff remain together rather than splitting tied values across groups. The resulting groups contain `r sum(d$pell=='Low')` low-Pell, `r sum(d$pell=='Middle')` middle-Pell and `r sum(d$pell=='High')` high-Pell institutions. These are relative categories within the sample, not official income or poverty categories. The same cutoffs are retained in the SAT subsample and bootstrap analysis. Thirds are used to obtain groups of similar size for comparison without choosing an external income threshold. Other cutoffs could produce different results.
+
+Degree-field shares describe awards, not necessarily current enrollment or the majors of the older earnings cohort. A share of 0.20 means 20% of reported awards are in that field. The six original fields are business (PCIP52), health (PCIP51), psychology (PCIP42), biological sciences (PCIP26), education (PCIP13), and visual and performing arts (PCIP50). The expanded model adds engineering (PCIP14) and computer and information sciences (PCIP11).
+
+A limited set of fields is used to keep the benchmark easy to interpret. A model containing all award shares except one reference field is also possible; eight fields are not claimed to be optimal.
+
+The six original fields are those with the largest average shares of degrees in the sample: business (`r f(100*mean(d$PCIP52))`% of degrees on average), health (`r f(100*mean(d$PCIP51))`%), psychology (`r f(100*mean(d$PCIP42))`%), biological sciences (`r f(100*mean(d$PCIP26))`%), education (`r f(100*mean(d$PCIP13))`%) and visual and performing arts (`r f(100*mean(d$PCIP50))`%). Together they cover about `r round(100*sum(colMeans(d[,c('PCIP52','PCIP51','PCIP42','PCIP26','PCIP13','PCIP50')])))`% of the degrees of an average institution, and they were selected in the earlier milestones without using earnings or ranking results. Engineering (`r f(100*mean(d$PCIP14))`% of degrees on average) and computer science (`r f(100*mean(d$PCIP11))`%) are smaller fields and were added later, during the refinement of the analysis. These fields were added to examine whether omitting two career-oriented technical fields materially changes the benchmark. This was an exploratory refinement, not a selection rule established before analysis. Their distribution also differs across the Pell groups: engineering accounts on average for `r f(100*tapply(d$PCIP14,d$pell,mean)['Low'])`% of degrees in low-Pell, `r f(100*tapply(d$PCIP14,d$pell,mean)['Middle'])`% in middle-Pell and `r f(100*tapply(d$PCIP14,d$pell,mean)['High'])`% in high-Pell institutions. These differences make the two fields relevant to the comparison across Pell groups.
+
+## Sample characteristics
+
+The main sample contains `r sum(d$CONTROL==1)` public and `r sum(d$CONTROL==2)` private nonprofit institutions. The median of institutional earnings values is USD `r format(round(median(d$MD_EARN_WNE_P10)),big.mark=',')`; the middle half of institutions lies between USD `r format(round(quantile(d$MD_EARN_WNE_P10,.25)),big.mark=',')` and USD `r format(round(quantile(d$MD_EARN_WNE_P10,.75)),big.mark=',')`. These are summaries across institutions, not across individual former students.
+
+```{r}
+#| label: tbl-data
+#| tbl-cap: "Sample characteristics by Pell group (equal institutional weights)."
+knitr::kable(do.call(rbind,lapply(split(d,d$pell),function(z) data.frame(N=nrow(z),`Mean Pell (%)`=100*mean(z$PCTPELL),`Median earnings ($)`=median(z$MD_EARN_WNE_P10),`SAT available (%)`=100*mean(is.finite(z$SAT_AVG)&z$SAT_AVG>0),check.names=FALSE))),digits=1)
+```
+
+
+@tbl-data compares group size, average Pell share, median institutional earnings and SAT availability. Lower SAT coverage in the high-Pell group means that a SAT-based ranking covers a different mix of institutions. Among institutions with positive, finite SAT scores, the Pearson correlation between Pell share and SAT is `r f(cor(d$PCTPELL[is.finite(d$SAT_AVG)&d$SAT_AVG>0],d$SAT_AVG[is.finite(d$SAT_AVG)&d$SAT_AVG>0]))`. This describes an association, not a causal relationship.
+
+```{r}
+#| label: tbl-field-composition
+#| tbl-cap: "Mean award shares (%) by Pell group. Each institution receives equal weight."
+fields <- c('PCIP52','PCIP51','PCIP42','PCIP26','PCIP13','PCIP50','PCIP14','PCIP11')
+field_names <- c('Business','Health','Psychology','Biological sciences','Education','Visual and performing arts','Engineering','Computer and information sciences')
+shares <- sapply(split(d,d$pell),function(z) 100*colMeans(z[,fields]))
+knitr::kable(data.frame(Field=field_names,shares,check.names=FALSE),digits=2,row.names=FALSE)
+```
+
+@tbl-field-composition shows how degree mix differs across the groups before any regression is fitted. These differences motivate the adjustment; they do not establish that degree mix causes the earnings gap.
+
+# Method
+
+## Earnings benchmark
+
+The first step is to estimate what earnings would be typical for a college given its type (public or private nonprofit) and the subjects in which it awards degrees. Ordinary least squares (OLS) is a statistical method that finds a formula fitting the observed earnings data by minimizing squared errors. The formula is:
+
+$$Y_i=\beta_0+\beta_1 I(\mathrm{private\ nonprofit}_i)+\sum_{j\in F}\gamma_j s_{ij}+\varepsilon_i,$$
+
+Here, $Y_i$ is median earnings, $s_{ij}$ is the share of awards in field $j$, and $F$ is the set of fields included. Public colleges are the reference group. Suppose College A has actual earnings of USD 60,000 and expected earnings of USD 65,000. Its difference is −USD 5,000. College B has actual earnings of USD 55,000 and expected earnings of USD 45,000. Its difference is +USD 10,000. College A ranks higher by actual earnings, but College B ranks higher after adjustment. This difference between actual and expected earnings is called a residual. The expected amount is a comparison based on the observed colleges, not a forecast or a measure of teaching quality.
+
+## Ranking construction and group comparisons
+
+For a vector $x$ of length $n$, define percentile rank as
+
+$$P_i(x)=100\frac{\operatorname{rank}(x_i)-1}{n-1}.$$
+
+Both rankings use a scale from 0 (lowest) to 100 (highest); tied colleges receive the same average rank. The raw rank orders colleges by actual earnings. The adjusted rank orders them by how much their earnings exceed or fall below expected earnings. Moving from rank 40 to 55 is an upward change of 15 percentile points; moving from 55 to 40 is a downward change of 15 points. Both have the same movement size (absolute change). Ten points is a practical threshold for a noticeable change, not a change of 10% in salary.
+
+## Alternative models and uncertainty
+
+The analysis also changes the inputs to the earnings formula to see whether the main findings still hold.
+
+*Six fields.* The six-field model is the original benchmark, which contains sector and the six largest fields but not engineering and computer science. The eight-field model is the principal refinement. Comparing the two shows what the later addition changes.
+
+*Log earnings.* This model uses the natural logarithm of earnings instead of dollar amounts. A USD 5,000 difference matters more at USD 40,000 than at USD 100,000. The model tests whether results hold when rankings reflect proportional rather than dollar differences.
+
+*SAT sample and Add SAT.* The average SAT score is reported for 988 of the 1,660 institutions. The SAT sample model fits the main model only to these institutions, and the Add SAT model then adds the average SAT score as a further predictor in the identical sample. The two models therefore differ only in the inclusion of SAT, which separates the change caused by using fewer colleges from the change associated with including SAT. SAT is used as an indicator of the preparation of entering students.
+
+*Add Pell.* This model includes Pell share directly to test how accounting for socioeconomic composition changes the rankings. It is not an independent test of fairness.
+
+Rankings are recalculated among the colleges included in each comparison. The original Pell group boundaries stay the same, so colleges do not switch groups when the sample changes.
+
+To check how stable the findings are, the analysis creates 5,000 new samples by randomly drawing colleges from the original sample, allowing a college to be drawn more than once. Each time, the model and rankings are calculated again. The middle 95% of the resulting estimates gives a confidence interval. If an interval for a group difference includes zero, the evidence is not clear enough to establish a difference. For the SAT comparison, both models use the same draws. Technical assumptions are explained in the appendix.
+
+# Results
+
+## Ranking changes after adjustment
+
+In the main eight-field model, adjusting for institutional sector and eight academic fields moves `r f(getm('Expanded','move10'))`% of institutions (about `r round(getm('Expanded','N')*getm('Expanded','move10')/100)` out of 1,660 colleges) by at least ten percentile points. In other words, about four out of ten colleges change their position noticeably when the ranking takes account of what they teach and whether they are public or private nonprofit.
+
+
+| Ranking movement | Colleges | Share (%) |
+|:--|--:|--:|
+| At least 10 percentile points | 667 | 40.18 |
+| Less than 10 percentile points | 993 | 59.82 |
+| Total | 1,660 | 100.00 |
+
+: Overall ranking changes in the eight-field model. {#tbl-headline-movement}
+
+```{r}
+#| label: fig-headline-ranks
+#| fig-cap: "Original and adjusted rankings. The dashed diagonal marks no change; dotted lines mark a gain or loss of ten percentile points."
+#| fig-width: 6.2
+#| fig-height: 4.2
+rr <- read.csv("output/institution_ranks.csv")
+plot(rr$raw, rr$adjusted, xlim=c(0,100), ylim=c(0,100), pch=16, cex=.45, col=adjustcolor("#563879", alpha.f=.35), xlab="Original earnings percentile", ylab="Adjusted earnings percentile")
+abline(0,1,lty=2,col="#23344d",lwd=2)
+abline(10,1,lty=3,col="#b65b32",lwd=2)
+abline(-10,1,lty=3,col="#b65b32",lwd=2)
+```
+
+Each dot is one college. Dots above the diagonal move up after adjustment; dots below it move down. Colleges on or beyond the dotted lines move at least ten points. The table counts these colleges, regardless of the direction of movement.
+
+## The persistent Pell ranking gap
+
+The typical gap between low-Pell and high-Pell colleges barely shrinks: low-Pell colleges sit `r f(gap('Expanded','raw'))` percentile points ahead of high-Pell colleges in raw earnings and still sit `r f(gap('Expanded','adjusted'))` points ahead after adjustment. The six-field and log-earnings models show the same pattern. Changing individual college rankings does not close the broader socioeconomic gap between groups.
+
+```{r}
+#| label: fig-gap
+#| fig-cap: "Median rank gap between low- and high-Pell colleges before (grey) and after (blue) adjustment. Positive values favor low-Pell colleges. SAT models use the same 988 colleges; other models use 1,660."
+#| fig-width: 7.4
+#| fig-height: 4.5
+#| message: false
+dir.create("figures", showWarnings = FALSE)
+q <- data.frame(
+  Model = factor(rep(labels, each = 2), levels = rev(labels)),
+  Type = factor(rep(c("Raw", "Adjusted"), 6), levels = c("Raw", "Adjusted")),
+  Gap = as.vector(sapply(ids, function(i) c(gap(i, "raw"), gap(i, "adjusted"))))
+)
+p_gap <- ggplot2::ggplot(q, ggplot2::aes(x = Model, y = Gap, fill = Type)) +
+  ggplot2::geom_col(position = ggplot2::position_dodge(width = 0.78), width = 0.72) +
+  ggplot2::geom_hline(yintercept = 0, colour = "grey30", linewidth = 0.6) +
+  ggplot2::geom_text(
+    ggplot2::aes(
+      label = sprintf("%.1f", Gap),
+      hjust = ifelse(Gap >= 0, -0.15, 1.15)
+    ),
+    position = ggplot2::position_dodge(width = 0.78),
+    size = 3.0, colour = "grey20"
+  ) +
+  ggplot2::coord_flip(clip = "off") +
+  ggplot2::scale_y_continuous(limits = c(-20, 60), breaks = seq(-20, 60, 20)) +
+  ggplot2::scale_fill_manual(values = c(Raw = "#9AA6B2", Adjusted = "#24577A")) +
+  ggplot2::labs(
+    title = "Socioeconomic rank gap before and after adjustment",
+    subtitle = "Low-Pell minus high-Pell median percentile rank (positive = low-Pell ahead)",
+    x = NULL,
+    y = "Median rank gap (percentile points)",
+    fill = NULL
+  ) +
+  ggplot2::theme_minimal(base_size = 11) +
+  ggplot2::theme(
+    legend.position = "bottom",
+    plot.title = ggplot2::element_text(face = "bold"),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.background = ggplot2::element_rect(fill = "white", colour = NA),
+    plot.margin = ggplot2::margin(10, 18, 10, 10)
+  )
+p_gap
+ggplot2::ggsave("figures/fig_results_gap.png", p_gap, width = 7.4, height = 4.5, dpi = 300, bg = "white")
+```
+
+@fig-gap makes the central story visible at a glance: adjusting only for fields (in dollars or logs) leaves the low-Pell median advantage largely untouched, between roughly 44 and 46 percentile points. Only when student preparation (SAT) or socioeconomic composition (Pell share) is added directly to the benchmark does the bar drop below zero.
+
+```{r}
+#| label: fig-median-ranks
+#| fig-cap: "Median rank of each Pell group before (grey) and after (colored) adjustment. Lines connect the two ranks."
+#| fig-width: 8.6
+#| fig-height: 5.2
+#| message: false
+g_plot <- g
+g_plot$pell <- factor(g_plot$pell, levels = c("Low", "Middle", "High"))
+g_plot$model_label <- factor(lab(g_plot$model), levels = labels)
+pell_cols <- c(Low = "#24577A", Middle = "#7F8C8D", High = "#B64B44")
+
+p_ranks <- ggplot2::ggplot(g_plot, ggplot2::aes(x = pell)) +
+  ggplot2::geom_segment(
+    ggplot2::aes(xend = pell, y = raw, yend = adjusted),
+    colour = "grey35", linewidth = 0.85
+  ) +
+  ggplot2::geom_point(ggplot2::aes(y = raw), colour = "#9AA6B2", size = 2.8) +
+  ggplot2::geom_point(ggplot2::aes(y = adjusted, fill = pell),
+                      shape = 21, colour = "grey15", size = 3.2, stroke = 0.4) +
+  ggplot2::scale_fill_manual(values = pell_cols, guide = "none") +
+  ggplot2::scale_y_continuous(limits = c(10, 85), breaks = seq(20, 80, 20)) +
+  ggplot2::facet_wrap(~ model_label, nrow = 2) +
+  ggplot2::labs(
+    title = "Where each Pell group sits before and after adjustment",
+    subtitle = "Grey dot = raw median rank; colored dot = adjusted median rank; line connects raw to adjusted",
+    x = "Pell Grant share group",
+    y = "Median percentile rank (0-100)"
+  ) +
+  ggplot2::theme_minimal(base_size = 10.5) +
+  ggplot2::theme(
+    plot.title = ggplot2::element_text(face = "bold"),
+    strip.text = ggplot2::element_text(face = "bold"),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.background = ggplot2::element_rect(fill = "white", colour = NA)
+  )
+p_ranks
+ggplot2::ggsave("figures/fig_results_median_ranks.png", p_ranks, width = 8.6, height = 5.2, dpi = 300, bg = "white")
+```
+
+@fig-median-ranks complements @fig-gap by showing *where each group actually lands*, not just the gap between Low and High. In the three models that do not include SAT or Pell, high-Pell colleges remain near the 26th-28th percentile and low-Pell colleges remain near the 72nd. Once SAT is added on the 988-college subset, low-Pell colleges drop and high-Pell colleges climb so that all three groups converge near the middle of the ranking scale.
+
+## Ranking changes across Pell groups
+
+```{r}
+#| label: tbl-groups
+#| tbl-cap: "Eight-field (expanded) model results by Pell group (N = 1,660). Raw, Adj., Signed (adjusted minus raw), and Abs. (absolute shift, ignoring direction) are group medians in percentile points. Up 10+ (%) and Down 10+ (%) show the share of institutions moving at least ten percentile points upward or downward."
+z <- subset(g, model == "Expanded")
+z$pell <- factor(z$pell, levels = c("Low", "Middle", "High"))
+z <- z[order(z$pell), ]
+knitr::kable(
+  z[, c("pell", "N", "raw", "adjusted", "signed", "absolute", "up10", "down10")],
+  col.names = c("Pell group", "N", "Raw", "Adj.", "Signed", "Abs.", "Up 10+ (%)", "Down 10+ (%)"),
+  digits = 2,
+  row.names = FALSE
+)
+```
+
+@tbl-groups separates two different ideas: **which direction** colleges tend to move (signed shift) and **how far** they move regardless of direction (absolute shift). For typical direction, the median moves are modest across all three groups (`r f(z$signed[z$pell=="Low"])` for low-Pell, `r f(z$signed[z$pell=="Middle"])` for middle-Pell, and `r f(z$signed[z$pell=="High"])` points for high-Pell). Yet individual colleges still shift noticeably: `r f(z$up10[z$pell=="High"])`% of high-Pell colleges climb at least ten points compared with `r f(z$up10[z$pell=="Low"])`% of low-Pell colleges. In terms of total movement size, middle-Pell colleges move the farthest overall (`r f(z$absolute[z$pell=="Middle"])` points vs. `r f(z$absolute[z$pell=="Low"])` for low-Pell and `r f(z$absolute[z$pell=="High"])` for high-Pell). This does not mean every high-Pell college gains, nor does it show that Pell share causes rank changes.
+
+```{r}
+#| label: tbl-contrasts
+#| tbl-cap: "Selected exploratory group contrasts across the three full-sample models (N = 1,660; 5,000 bootstrap draws). Values show estimate [pointwise 95% percentile bootstrap interval]. Upward share differences are in percentage points (pp); all other rows are in percentile points. An interval containing zero is inconclusive rather than proof of no difference."
+keys <- c("abs_middle_low", "abs_high_low", "signed_high_low", "up_high_low", "bottom_low_high", "median_rank_gap")
+terms <- c(
+  "Abs. shift: middle - low",
+  "Abs. shift: high - low",
+  "Signed shift: high - low",
+  "Up 10+ pp share: high - low (pp)",
+  "Bottom quarter abs.: low - high",
+  "Adjusted median rank: low - high"
+)
+knitr::kable(
+  data.frame(
+    Contrast = terms,
+    `Six fields` = sapply(keys, function(k) ci("Baseline", k)),
+    `Eight fields` = sapply(keys, function(k) ci("Expanded", k)),
+    `Log earnings` = sapply(keys, function(k) ci("Log", k)),
+    check.names = FALSE
+  ),
+  row.names = FALSE
+)
+```
+
+```{r}
+#| label: fig-bootstrap-forest
+#| fig-cap: "Estimated group differences and 95% bootstrap confidence intervals across three models. The dashed line marks zero."
+#| fig-width: 8.8
+#| fig-height: 5.0
+#| message: false
+b_plot <- subset(b, model %in% c("Baseline", "Expanded", "Log") & comparison %in% keys)
+b_plot$model_label <- factor(lab(b_plot$model), levels = c("Log earnings", "Eight fields", "Six fields"))
+b_plot$comp_label <- factor(terms[match(b_plot$comparison, keys)], levels = terms)
+mod_cols <- c("Six fields" = "#9AA6B2", "Eight fields" = "#24577A", "Log earnings" = "#B64B44")
+
+p_forest <- ggplot2::ggplot(b_plot, ggplot2::aes(x = estimate, y = model_label, colour = model_label)) +
+  ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey40") +
+  ggplot2::geom_segment(ggplot2::aes(x = lower, xend = upper, yend = model_label), linewidth = 0.8) +
+  ggplot2::geom_point(size = 2.4) +
+  ggplot2::facet_wrap(~ comp_label, scales = "free_x", ncol = 2) +
+  ggplot2::scale_colour_manual(values = mod_cols, guide = "none") +
+  ggplot2::labs(
+    title = "Which group differences hold across full-sample models?",
+    subtitle = "Dots show estimates; horizontal bars show 95% pointwise bootstrap intervals (B = 5,000)",
+    x = "Group difference (percentile points or percentage points)",
+    y = NULL
+  ) +
+  ggplot2::theme_minimal(base_size = 10) +
+  ggplot2::theme(
+    plot.title = ggplot2::element_text(face = "bold"),
+    strip.text = ggplot2::element_text(face = "bold", size = 9),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.background = ggplot2::element_rect(fill = "white", colour = NA)
+  )
+p_forest
+ggplot2::ggsave("figures/fig_results_bootstrap_forest.png", p_forest, width = 8.8, height = 5.0, dpi = 300, bg = "white")
+```
+
+@tbl-contrasts and @fig-bootstrap-forest show which findings are robust and which depend on model choice. Across all three full-sample models, **middle-Pell colleges consistently move farther than low-Pell colleges** (intervals stay above zero in every row), and **the low-minus-high median rank gap remains large** (roughly 44-46 points). By contrast, high-minus-low absolute movement crosses zero in the eight-field and log models. The small upward tilt favoring high-Pell colleges (signed shift and share moving up 10+ points) holds clearly in the eight-field model, but fades when earnings are measured on a log scale. Because these intervals include zero in some specifications, they are inconclusive rather than proof of equality, and testing multiple exploratory comparisons increases the risk of chance findings.
+
+```{r}
+#| label: fig-shift-vs-start
+#| fig-cap: "Rank change by starting rank and Pell group. Each dot represents a college; the black curve shows the overall pattern within each group."
+#| fig-width: 8.8
+#| fig-height: 3.9
+#| message: false
+rank_pct <- function(x) 100 * (rank(x, ties.method = "average") - 1) / (length(x) - 1)
+exp_fit <- lm(
+  MD_EARN_WNE_P10 ~ factor(CONTROL) + PCIP52 + PCIP51 + PCIP42 +
+    PCIP26 + PCIP13 + PCIP50 + PCIP14 + PCIP11,
+  data = d
+)
+shift_df <- data.frame(
+  pell = factor(d$pell, levels = c("Low", "Middle", "High")),
+  raw = rank_pct(d$MD_EARN_WNE_P10),
+  adjusted = rank_pct(residuals(exp_fit))
+)
+shift_df$shift <- shift_df$adjusted - shift_df$raw
+
+p_start <- ggplot2::ggplot(shift_df, ggplot2::aes(x = raw, y = shift, colour = pell)) +
+  ggplot2::geom_point(alpha = 0.35, size = 1.0) +
+  ggplot2::geom_hline(yintercept = 0, linetype = "dashed", colour = "grey35") +
+  ggplot2::geom_smooth(method = "loess", formula = y ~ x, se = FALSE,
+                       colour = "grey10", linewidth = 0.75) +
+  ggplot2::facet_wrap(~ pell) +
+  ggplot2::scale_colour_manual(values = pell_cols, guide = "none") +
+  ggplot2::labs(
+    title = "Rank shift by starting position (eight-field model)",
+    subtitle = "Floor and ceiling limits narrow movement at both ends; middle ranks shift most widely",
+    x = "Starting (raw) percentile rank",
+    y = "Rank shift (percentile points)"
+  ) +
+  ggplot2::theme_minimal(base_size = 10.5) +
+  ggplot2::theme(
+    plot.title = ggplot2::element_text(face = "bold"),
+    strip.text = ggplot2::element_text(face = "bold"),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.background = ggplot2::element_rect(fill = "white", colour = NA)
+  )
+p_start
+ggplot2::ggsave("figures/fig_results_shift_vs_start.png", p_start, width = 8.8, height = 3.9, dpi = 300, bg = "white")
+```
+
+```{r}
+#| label: fig-rank-bands
+#| fig-cap: "Median size of rank changes by starting-rank quarter and Pell group."
+#| fig-width: 7.8
+#| fig-height: 4.3
+#| message: false
+rb <- read.csv("output/rank_bands.csv")
+rb$pell <- factor(rb$pell, levels = c("Low", "Middle", "High"))
+rb$band <- factor(rb$band, levels = c("[0,25]", "(25,50]", "(50,75]", "(75,100]"))
+
+p_bands <- ggplot2::ggplot(rb, ggplot2::aes(x = band, y = absolute, fill = pell)) +
+  ggplot2::geom_col(position = ggplot2::position_dodge(width = 0.78), width = 0.72) +
+  ggplot2::geom_text(
+    ggplot2::aes(label = sprintf("%.1f", absolute)),
+    position = ggplot2::position_dodge(width = 0.78),
+    vjust = -0.35, size = 2.9, colour = "grey20"
+  ) +
+  ggplot2::scale_y_continuous(limits = c(0, 17.5)) +
+  ggplot2::scale_fill_manual(values = pell_cols) +
+  ggplot2::labs(
+    title = "Absolute rank movement inside similar starting-rank quarters",
+    subtitle = "Eight-field model (N = 1,660); note small cells for Low [0,25] (n = 40) and High (75,100] (n = 40)",
+    x = "Starting (raw) percentile rank band",
+    y = "Median absolute shift (percentile points)",
+    fill = "Pell group"
+  ) +
+  ggplot2::theme_minimal(base_size = 10.5) +
+  ggplot2::theme(
+    legend.position = "bottom",
+    plot.title = ggplot2::element_text(face = "bold"),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.background = ggplot2::element_rect(fill = "white", colour = NA)
+  )
+p_bands
+ggplot2::ggsave("figures/fig_results_rank_bands.png", p_bands, width = 7.8, height = 4.3, dpi = 300, bg = "white")
+```
+
+@fig-shift-vs-start and @fig-rank-bands explain *why* starting position matters. Nearly half of high-Pell colleges begin in the bottom quarter (`[0,25]`, where there is little room to fall), while nearly half of low-Pell colleges begin in the top quarter (`(75,100]`, where there is little room to climb). When colleges that begin in the same starting quarter are compared (see exact numbers in @tbl-bands), middle-Pell colleges no longer consistently move the farthest: in the `(25,50]` band, low-Pell colleges move `r f(rb$absolute[rb$pell=="Low" & rb$band=="(25,50]"])` points versus `r f(rb$absolute[rb$pell=="Middle" & rb$band=="(25,50]"])` for middle-Pell colleges. Part of the overall group difference reflects starting rank, although comparing colleges in the same starting-rank group does not establish that Pell share itself causes the difference.
+
+## Including SAT in the model
+
+Comparing the exact same 988 colleges that report SAT scores separates *who is in the sample* from *what the model controls for*. Before adding SAT, low-Pell colleges still lead high-Pell colleges by `r ci('SAT_subset','median_rank_gap')` percentile points (estimate [95% CI]). Once average SAT is added for those same 988 colleges, the gap shifts to `r ci('SAT_added','median_rank_gap')` points; a **reduction of `r f(ps$gap_reduction)` percentile points** (paired bootstrap 95% CI [`r f(ps$lower_95)`, `r f(ps$upper_95)`]).
+
+The estimated reduction is clearly different from zero under the resampling method. However, the final gap could plausibly range from −10.54 to 5.32 points. Since that range includes zero, the results support a smaller gap but do not establish that high-Pell colleges definitely rank higher.
+
+
+| Comparison | Gap (points) | 95% confidence interval |
+|:--|--:|:--|
+| Without SAT | 37.59 | 31.76 to 43.69 |
+| With SAT | -4.61 | -10.54 to 5.32 |
+| Reduction in gap | 42.20 | 32.37 to 49.09 |
+
+: Low-minus-high Pell median ranking gap for the same 988 colleges. {#tbl-sat-gap}
+
+## SAT availability and sample limitations
+
+SAT coverage is unequal: only 39.1% of high-Pell colleges report scores, compared with 74.4% of low-Pell colleges (see @tbl-data). The SAT result cannot automatically be generalized to all 1,660 colleges. Adding Pell directly in the full sample produces a gap of −11.27 points. Neither adjustment establishes a causal effect or a fairer ranking.
+
+
+| Pell group | All colleges | Reporting SAT | Share (%) |
+|:--|--:|--:|--:|
+| Low | 555 | 413 | 74.41 |
+| Middle | 552 | 359 | 65.04 |
+| High | 553 | 216 | 39.06 |
+| Total | 1,660 | 988 | 59.52 |
+
+: SAT reporting by Pell group. {#tbl-sat-coverage}
+
+The table shows why the SAT analysis cannot represent every college equally: high-Pell colleges are much less likely to report scores.
+
+## Comparing six-field and eight-field models
+
+```{r}
+#| label: tbl-models
+#| tbl-cap: "Overall ranking sensitivity across six benchmark specifications. R² measures the share of earnings variation explained (log-scale R² is not directly comparable to dollar-scale R²). Spearman r compares raw and adjusted rank orders (1 = identical). Move 10+ pp (%) is the share of institutions shifting by at least ten percentile points in either direction."
+z <- m[match(ids, m$model), ]
+knitr::kable(
+  data.frame(
+    Model = lab(z$model),
+    N = z$N,
+    `R²` = z$R2,
+    `Spearman r` = z$spearman,
+    `Move 10+ pp (%)` = z$move10,
+    check.names = FALSE
+  ),
+  digits = c(0, 0, 3, 3, 2),
+  row.names = FALSE
+)
+```
+
+@tbl-models shows a difference between benchmarks: adding engineering and computer science more than doubles the share of earnings variation explained compared with six fields (`r sprintf('%.3f', getm('Baseline','R2'))` to `r sprintf('%.3f', getm('Expanded','R2'))`) and increases the share of colleges moving ten or more points from `r f(getm('Baseline','move10'))`% to `r f(getm('Expanded','move10'))`%. Still, a relatively high rank correlation (`r sprintf('%.3f', getm('Expanded','spearman'))`) can coexist with large shifts for hundreds of individual schools. Higher R² means the formula explains more of the differences in observed earnings across colleges; it does not automatically mean the resulting ranking is fairer or better.
+
+## Robustness to influential colleges
+
+Additional checks examine whether the model inputs overlap too much, whether errors differ in size across colleges, and whether a few unusual colleges dominate the findings. The statistical details are in the appendix.
+
+```{r}
+#| label: tbl-influence
+#| tbl-cap: "Influence sensitivity check for the eight-field model: refitting OLS and reranking colleges after dropping the top 1 and top 5 institutions by Cook's distance (full-sample Pell cutoffs held fixed). Descriptive stability checks rather than formal hypothesis tests."
+knitr::kable(
+  data.frame(
+    Sample = c("Full sample", "Exclude top 1", "Exclude top 5"),
+    N = inf$N,
+    `Move 10+ pp (%)` = inf$move10,
+    `Adj. gap (Low - High)` = inf$adjusted_gap,
+    `Middle - Low abs. shift` = inf$abs_middle_low,
+    check.names = FALSE
+  ),
+  digits = 2,
+  row.names = FALSE
+)
+```
+
+@tbl-influence shows that a handful of unusual colleges do not drive the headline conclusions: even after removing the top 1 or top 5 influential schools, roughly 41-43% of colleges still move at least ten points, the low-minus-high gap remains around 43-44 points, and middle-Pell colleges still move farther than low-Pell colleges by roughly 3.3-3.4 points. Finally, looking at individual predictors in @tbl-coefficients, each one-percentage-point higher degree share in engineering or computer science is associated with roughly USD 673 or USD 473 higher fitted median earnings, respectively, holding sector and the other included fields fixed. Because degree shares sum to 100%, these comparisons are relative to omitted fields (such as math, physical sciences, or social sciences) and should not be read as individual graduates' returns to a major.
+
+# Discussion
+
+## Main findings
+
+```{r}
+#| include: false
+gv <- function(id,p,col) g[g$model==id & g$pell==p,col]
+```
+
+Adjusting for degree mix and sector changes many individual ranks but leaves the Pell gap large. Middle-Pell colleges move farther than low-Pell colleges, partly because of their starting positions. Adding SAT changes the gap much more than changing the field specification. The evidence that high-Pell colleges are more likely to move upward is less consistent across models.
+
+## Interpretation and implications
+
+The remaining gap is consistent with earlier research on student selection and socioeconomic sorting (Dale and Krueger, 2002; Chetty et al., 2020). The findings extend the adjusted-ranking approach of Rothwell (2015) and the college-choice research of Mabel et al. (2020) by showing how much rankings depend on the selected variables.
+
+## University prestige and employment opportunities
+
+A college’s reputation may affect the jobs its students can access. Employers may recognize its name, and alumni networks may help students find opportunities. Highly selective colleges may also enroll students with stronger academic preparation and greater financial advantages. These factors can be associated with both Pell share and earnings, but the analysis does not directly measure prestige or isolate its effect.
+
+Two colleges with the same degree mix and sector receive the same benchmark earnings. Stronger employer recognition may raise one college’s actual earnings and adjusted rank without better teaching. Prestige could therefore contribute to the remaining Pell gap, but this relationship is not tested. SAT may reflect preparation and selectivity, not prestige directly.
+
+Whether prestige should be included depends on the purpose of the ranking. Students may value the career opportunities associated with a college’s reputation, whereas an analyst may want to compare earnings after accounting for those advantages. Neither approach alone measures educational quality.
+
+## Practical implications
+
+The middle-minus-low movement difference is only a few percentile points, while hundreds of colleges change rank substantially. The large SAT gap change also matters for how rankings are interpreted. Actual effects on stakeholder decisions were not measured.
+
+For **ranking providers**, publish raw and adjusted outcomes together, disclose the variables and reference sample, and report rank stability by group. A single adjusted ranking can conceal consequential model choices. SAT should not be included automatically merely because it increases in-sample fit; coverage and the intended benchmark must be considered.
+
+### Policymakers
+
+For **policymakers**, use earnings as one component of institutional evaluation, alongside access, affordability, completion and other outcomes. The persistent field-adjusted gap cautions against interpreting low earnings ranks as evidence of poor institutional performance. Including socioeconomic variables may also normalize existing disadvantage, so the choice of adjustment should reflect the policy objective rather than a desire to eliminate a gap mechanically.
+
+### Students and families
+
+For **students and families**, use earnings information alongside program-specific outcomes, costs, completion prospects and career goals. An adjusted college rank is not a forecast of a student's salary. 
+
+### University administrators
+
+For **administrators**, use alternative benchmarks as screening tools for further investigation rather than as definitive measures of effectiveness.
+
+## Limitations and future work
+
+The study compares colleges at one point in time and cannot establish causation. Prestige, student backgrounds, local job markets and institutional resources are not directly measured. Pell share is an imperfect indicator of financial disadvantage, and earnings cover only working, non-enrolled former students who received federal aid. Predictors may describe different cohorts. Missing data and unequal SAT coverage limit generalization; equal college weights do not represent the average student.
+
+The eight fields were selected during refinement, and rankings depend on the comparison sample, starting position and ten-point threshold. The uncertainty estimates do not account for all measurement or model-selection uncertainty. Removing influential colleges is useful but cannot rule out every model problem. The model has not been tested on new institutions.
+
+Future studies could use more precise information about student cohorts, examine campuses that share reporting records, test other groups of degree fields, and compare earnings at different times after entry. Comparisons could also account for college size or focus on more similar colleges. Establishing cause and effect would require richer data and a different research design.
+
+# Conclusion
+
+Earnings rankings are sensitive to adjustment choices. Publishing raw and adjusted rankings together, with clear information about the variables and sample, would help readers interpret them. Neither ranking establishes which colleges provide the best education.
+
+# References {.unnumbered}
+
+Dale, S. B., & Krueger, A. B. (2002). Estimating the payoff to attending a more selective college: An application of selection on observables and unobservables. *Quarterly Journal of Economics, 117*(4), 1491--1527. <https://doi.org/10.1162/003355302320935089>
+
+Mabel, Z., Libassi, C. J., & Hurwitz, M. (2020). The value of using early-career earnings data in the College Scorecard to guide college choices. *Economics of Education Review, 75*, 101958. <https://doi.org/10.1016/j.econedurev.2020.101958>
+
+Chetty, R., Friedman, J. N., Saez, E., Turner, N., & Yagan, D. (2020). Income segregation and intergenerational mobility across colleges in the United States. *Quarterly Journal of Economics, 135*(3), 1567--1633. <https://doi.org/10.1093/qje/qjaa005>
+
+Delisle, J. (2017). *The Pell Grant proxy: A ubiquitous but flawed measure of low-income student enrollment*. Brookings Institution.
+
+Rothwell, J. (2015). *Using earnings data to rank colleges: A value-added approach updated with College Scorecard data*. Brookings Institution.
+
+U.S. Department of Education. *College Scorecard: Institution-level data and technical documentation*. <https://collegescorecard.ed.gov/data/>
+
+# Appendix: Supporting results and reproducibility {.unnumbered}
+
+**Technical methods.**
+
+Standard regression checks assess whether a few technical issues distort the eight-field benchmark. First, the largest variance inflation factor (VIF) is `r f(max(v$VIF))` (well below common screening thresholds of 5 or 10), meaning the sector and field predictors do not overlap enough to cause serious multicollinearity. Second, the studentized Breusch-Pagan statistic is `r f(dg$BP)` (p = `r format(dg$p, scientific = TRUE, digits = 3)`), showing that residual spread is uneven across colleges (heteroskedasticity). For that reason, @tbl-coefficients reports heteroskedasticity-robust HC2 standard errors; note that this affects uncertainty around individual coefficients without altering predicted values or ranks. Third, the largest Cook's distance is `r f(dg$max_cook)` (above the heuristic 4/N rule of thumb, approximately `r sprintf('%.4f', 4/nrow(d))`), prompting a direct influence check after removing the most influential colleges. Visual diagnostic plots appear in the appendix.
+
+The analysis uses `r readLines('output/bootstrap_B.txt')` institution-level bootstrap draws per specification, sampling with replacement, refitting OLS and recomputing ranks and contrasts. Percentile intervals use the 2.5th and 97.5th percentiles of the draws. They are pointwise, exploratory and conditional on fixed group thresholds and the chosen model. Exchangeability of institutions is assumed; dependence across related institutions and uncertainty in the underlying Scorecard aggregates are not modeled. These are not survey-design confidence intervals or simultaneous tests. An additional 5,000 paired bootstrap draws use identical resampled SAT-reporting institutions for both specifications, refitting and reranking each model and calculating the difference in their signed median gaps. The influence check refits the expanded model after excluding the top one and five cases by full-sample Cook's distance, retaining fixed Pell thresholds and recalculating ranks. These exclusion counts are exploratory diagnostic choices, not formal deletion rules.
+
+The expanded OLS model is assessed with several advanced checks. The variance inflation factor (VIF) shows whether predictors overlap so strongly that the coefficient of one cannot be separated from the others; values below about 5 are usually considered unproblematic. The studentized Breusch--Pagan test examines whether the spread of the residuals is the same for all institutions, and a small p-value indicates that it is not (heteroskedasticity). Cook's distance measures how strongly a single institution changes the fitted model. Residual plots show whether the residuals follow a pattern. HC2 standard errors are an alternative way of computing standard errors that remains valid when the spread of the residuals differs between institutions, and they account for heteroskedasticity in coefficient inference without changing fitted values or ranks. They do not repair omitted-variable bias or functional-form problems. In-sample fit is appropriate for describing the selected benchmark, not evidence of predictive validity on new institutions.
+
+```{r}
+#| label: tbl-bands
+#| tbl-cap: "Expanded-model movement within starting-rank bands."
+knitr::kable(read.csv('output/rank_bands.csv'),digits=2)
+```
+
+@tbl-bands permits comparison among institutions with broadly similar initial positions. Band counts should be considered when interpreting medians; stratification does not remove all mechanical constraints or selection differences.
+
+```{r}
+#| label: tbl-coefficients
+#| tbl-cap: "Expanded OLS benchmark coefficients with HC2 standard errors. Field shares are fractions, so a one-percentage-point difference corresponds to 0.01 times the reported coefficient."
+ct <- read.csv('output/coefficients_HC2.csv',check.names=FALSE); names(ct)[1] <- 'Term'; ct$Term <- c('Intercept','Private nonprofit','Business','Health','Psychology','Biology','Education','Arts','Engineering','Computer science'); ct[[5]] <- ifelse(ct[[5]] < 0.01, "<0.01", sprintf("%.2f", ct[[5]])); knitr::kable(ct,digits=2,row.names=FALSE)
+```
+
+@tbl-coefficients documents the fitted benchmark. Coefficients describe conditional institutional associations; the research outcomes are the rank contrasts rather than individual coefficient significance.
+
+![Regression diagnostic plots for the eight-field model.](figures/diagnostics.png){width=95%}
+
+```{r}
+#| label: tbl-vif
+#| tbl-cap: "Variance inflation factors for the expanded benchmark."
+v$term <- c('Sector','Business','Health','Psychology','Biology','Education','Arts','Engineering','Computer science'); knitr::kable(v,digits=3,row.names=FALSE)
+```
+
+Reproducibility: `prepare_data.R` reconstructs the compact analysis dataset from the original source file. `final_analysis.R` produces the CSV tables and figures using seed 2026 for bootstrap resampling. `sensitivity_analysis.R` produces the influence and paired SAT outputs using seed 2027. `final_results.qmd` provides supplementary model and group summaries. The report reads generated outputs rather than rerunning the bootstrap. The `output/sessionInfo.txt` file records the R environment; the verification folder records independent point-estimate checks and the source file checksum. The source data and analysis scripts should be retained with the project, subject to repository size constraints.
